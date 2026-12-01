@@ -60,8 +60,8 @@ export function MenuUsuario() {
             className="grid size-11 place-items-center bg-[linear-gradient(to_bottom,#fff,var(--tinta-50))] shadow-[0_6px_10px_-4px_rgba(11,27,54,0.12),0_0_0_0.5px_rgba(11,27,54,0.12),inset_0_0_0_1px_#fff] outline-none focus-visible:shadow-[var(--anel-foco)] lg:size-10"
             style={{ borderRadius: 99 }}
           >
-            <motion.span layoutId="menu-usuario-avatar" transition={MOLA} className={`${AVATAR} size-8 text-[11px]`} style={{ borderRadius: 99 }}>
-              {sigla}
+            <motion.span layoutId="menu-usuario-avatar" transition={MOLA} className={`${AVATAR} size-8 overflow-hidden text-[11px]`} style={{ borderRadius: 99 }}>
+              {usuario.avatarUrl ? <img src={usuario.avatarUrl} alt="" className="size-full object-cover" /> : sigla}
             </motion.span>
           </motion.button>
         ) : (
@@ -75,8 +75,8 @@ export function MenuUsuario() {
             style={{ borderRadius: 18 }}
           >
             <div className="flex flex-col items-center gap-3 px-4 pb-4 pt-5 text-center">
-              <motion.span layoutId="menu-usuario-avatar" transition={MOLA} className={`${AVATAR} size-12 text-sm shadow-[0_8px_18px_-8px_rgba(29,78,216,0.7)]`} style={{ borderRadius: 99 }}>
-                {sigla}
+              <motion.span layoutId="menu-usuario-avatar" transition={MOLA} className={`${AVATAR} size-12 overflow-hidden text-sm shadow-[0_8px_18px_-8px_rgba(29,78,216,0.7)]`} style={{ borderRadius: 99 }}>
+                {usuario.avatarUrl ? <img src={usuario.avatarUrl} alt="" className="size-full object-cover" /> : sigla}
               </motion.span>
               <motion.div {...ENTRA} className="min-w-0 max-w-full">
                 <div className="truncate text-sm font-semibold text-foreground">{usuario.nome}</div>

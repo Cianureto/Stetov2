@@ -3,11 +3,11 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { AnimatePresence, MotionConfig, motion, useDragControls } from "framer-motion";
 import { ChevronRight, LogOut, Search, X } from "lucide-react";
 import { useAuth } from "@/context/useAuth";
-import { iniciais } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { papelDoUsuario, type SecaoMenu } from "@/lib/navegacao";
 import { GRADIENTES_APP } from "@/lib/pasta";
 import { Contador } from "@/components/layout/BarraLateral";
+import { AvatarUsuario } from "@/components/ui/avatar-usuario";
 
 // Menu "Mais" do celular, no mesmo idioma da pasta do Novo: uma folha que sobe de baixo com mola (arraste a alça
 // para baixo para fechar), o cartão da pessoa no topo, atalho para a busca e as telas em grade de ícones "de app"
@@ -88,9 +88,7 @@ export function MenuMais({ aberto, onFechar, onBuscar, secoes, pendentes }: {
                       }}
                       className="flex w-full items-center gap-3 rounded-[20px] bg-areia-card p-3 text-left shadow-[var(--shadow-xs)] ring-1 ring-borda outline-none focus-visible:shadow-[var(--anel-foco)]"
                     >
-                      <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-full bg-[linear-gradient(140deg,var(--azul-600),var(--azul-400))] text-sm font-semibold text-white shadow-[0_8px_18px_-8px_rgba(29,78,216,0.7)]">
-                        {iniciais(usuario.nome)}
-                      </span>
+                      <AvatarUsuario nome={usuario.nome} url={usuario.avatarUrl} className="size-12 text-sm shadow-[0_8px_18px_-8px_rgba(29,78,216,0.7)] ring-0" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[15px] font-semibold text-foreground">{usuario.nome}</span>
                         <span className="block truncate text-xs text-foreground-muted">{usuario.email}</span>

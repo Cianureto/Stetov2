@@ -12,6 +12,7 @@ export type Permissao =
   | "contas.gerenciar"
   | "relatorios.ver"
   | "importacao.executar"
+  | "importacao.notas"
   | "acessos.gerenciar"
   | "auditoria.ver"
   | "empresas.gerenciar";
@@ -36,12 +37,13 @@ export const CATALOGO: { modulo: string; permissoes: { chave: Permissao; rotulo:
       { chave: "registros.gerenciar", rotulo: "Lançar e editar registros financeiros" },
       { chave: "contas.ver", rotulo: "Ver contas a pagar e receber" },
       { chave: "contas.gerenciar", rotulo: "Lançar e editar contas" },
+      { chave: "importacao.notas", rotulo: "Importar notas fiscais (XML e PDF)" },
     ],
   },
   {
     modulo: "Administração",
     permissoes: [
-      { chave: "importacao.executar", rotulo: "Importar planilhas e XML" },
+      { chave: "importacao.executar", rotulo: "Importar planilhas e desfazer importações" },
       { chave: "acessos.gerenciar", rotulo: "Gerenciar usuários e acessos" },
       { chave: "auditoria.ver", rotulo: "Ver a auditoria" },
       { chave: "empresas.gerenciar", rotulo: "Gerenciar empresas (só Steto)" },
@@ -59,6 +61,7 @@ export const PERMISSOES_USUARIO: Permissao[] = [
   "registros.gerenciar",
   "contas.ver",
   "contas.gerenciar",
+  "importacao.notas",
   "relatorios.ver",
 ];
 

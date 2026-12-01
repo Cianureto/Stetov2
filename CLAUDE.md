@@ -40,6 +40,9 @@ com indicadores + `AbasContagem`, tabelas com `useTabelaServidor(caminho, "chave
 de outro formulário), `CampoMascara` para CPF/CNPJ/telefone/e-mail, `Seletor` (nunca `<select>`), `useDadosApi` +
 `EstadoCarga`, `useAcao` + toast em toda ação (`import { toast } from "@/lib/toast"`, nunca sonner; título curto + `description` com o detalhe, ex.: "Cliente cadastrado" / razão social; desenhado por `components/ui/toaster.tsx`: pilha com mola, abre no hover, arrastar descarta), imports absolutos `@/`, arquivos com menos de ~300 linhas, texto
 secundário em `text-foreground-muted`, alvos de toque de 44px.
+Fotos de usuário: `AvatarUsuario` (iniciais sem foto) + `urlAvatar(perfis.avatar_url)` de `lib/avatar.ts`; bucket público
+`avatares/<id>/<uuid>.webp`, recortada no app em 256×256. Autor do registro: `registros_financeiros.criado_por` (trigger fixa
+o usuário logado e não deixa mudar) → `AutorRegistro`.
 
 ## Design system (tokens em `src/index.css`; referência viva em `/design-system`, só no `npm run dev` — não vai para o site)
 

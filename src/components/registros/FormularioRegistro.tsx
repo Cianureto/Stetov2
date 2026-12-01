@@ -7,6 +7,7 @@ import { FormularioCliente } from "@/components/clientes/FormularioCliente";
 import { FormularioEmpresaContabil } from "@/components/empresas-contabeis/FormularioEmpresaContabil";
 import { FormularioPrestador } from "@/components/prestadores/FormularioPrestador";
 import { CamposTributos } from "@/components/registros/CamposTributos";
+import { AutorRegistro } from "@/components/registros/AutorRegistro";
 import { ResumoRepasse } from "@/components/registros/ResumoRepasse";
 import { useLancamento } from "@/components/registros/useLancamento";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,7 @@ import { SecaoFormulario } from "@/components/ui/secao-formulario";
 import { Seletor } from "@/components/ui/seletor";
 import { useAcao } from "@/hooks/useAcao";
 import { useDadosApi } from "@/hooks/useDadosApi";
-import { formatarMoeda, formatarPercentual, lerNumeroBR } from "@/lib/format";
+import { formatarData, formatarMoeda, formatarPercentual, lerNumeroBR } from "@/lib/format";
 import { SITUACAO_REGISTRO_LABEL, TIPO_PAGAMENTO_LABEL } from "@/lib/labels";
 import { calcularRepasse, competenciaParaBanco, TRIBUTOS, type Tributo } from "@/lib/repasse";
 
@@ -87,7 +88,21 @@ export function FormularioRegistro({ modo, registro, onFechar, onSalvo }: PropsF
         onFechar={onFechar}
         onSubmit={salvar}
         erro={erro}
-        lateral={<ResumoRepasse valorNf={l.valorNf} calculo={calculo} descontoPercent={l.descontoPercent} descontoAdicional={l.descontoAdicional} acrescimo={l.acrescimo} />}
+        lateral={
+          <div className="space-y-4">
+            {registro && (
+              <div className="card flex items-center gap-3 p-4">
+                <AutorRegistro autor={registro.autor} grande />
+                <div className="min-w-0 text-sm">
+                  <div className="text-xs text-foreground-muted">Lançado por</div>
+                  <div className="truncate font-medium">{registro.autor?.nome ?? "Não registrado"}</div>
+                  <div className="text-xs tabular-nums text-foreground-muted">{formatarData(registro.criadoEm)}</div>
+                </div>
+              </div>
+            )}
+            <ResumoRepasse valorNf={l.valorNf} calculo={calculo} descontoPercent={l.descontoPercent} descontoAdicional={l.descontoAdicional} acrescimo={l.acrescimo} />
+          </div>
+        }
         footer={
           <>
             <Button type="button" variant="secondary" className="flex-1" onClick={onFechar}>Cancelar</Button>

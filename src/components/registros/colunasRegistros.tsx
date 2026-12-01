@@ -1,4 +1,5 @@
 import type { OpcaoApi, Registro } from "@/api/types";
+import { AutorRegistro } from "@/components/registros/AutorRegistro";
 import { BadgeSituacao } from "@/components/registros/BadgeSituacao";
 import { AcoesEmLinha } from "@/components/tabela/AcoesTabela";
 import type { ControleAcoes } from "@/hooks/useAcoesTabela";
@@ -19,9 +20,12 @@ export function colunasRegistros(
     {
       chave: "cliente", titulo: "Cliente / prestador",
       render: (r) => (
-        <div className="min-w-0 max-w-72">
-          <div className="truncate font-medium">{r.cliente.razaoSocial}</div>
-          <div className="truncate text-xs text-foreground-muted">{r.prestador.nomeCompleto}</div>
+        <div className="flex min-w-0 max-w-80 items-center gap-3">
+          <AutorRegistro autor={r.autor} />
+          <div className="min-w-0">
+            <div className="truncate font-medium">{r.cliente.razaoSocial}</div>
+            <div className="truncate text-xs text-foreground-muted">{r.prestador.nomeCompleto}</div>
+          </div>
         </div>
       ),
     },

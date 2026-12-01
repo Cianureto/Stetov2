@@ -6,16 +6,18 @@ import { supabase } from "@/api/supabase";
 import type { ListaRegistros, Registro } from "@/api/types";
 import { executarEmMassa, validar } from "@/api/validacao";
 import type { Tables } from "@/lib/database.types";
+import { urlAvatar } from "@/lib/avatar";
 import { calcularRepasse, competenciaParaBanco } from "@/lib/repasse";
 
 type Linha = Tables<"registros_financeiros"> & {
   cliente: { id: string; razao_social: string; tipo_pessoa: "PJ" | "PF" } | null;
   prestador: { id: string; nome_completo: string } | null;
   empresa_contabil: { id: string; razao_social: string; nome_fantasia: string | null } | null;
+  autor: { id: string; nome: string | null; email: string; avatar_url: string | null } | null;
 };
 
 const SELECT =
-  "*, cliente:clientes(id, razao_social, tipo_pessoa), prestador:prestadores(id, nome_completo), empresa_contabil:empresas_contabeis(id, razao_social, nome_fantasia)";
+  "*, cliente:clientes(id, razao_social, tipo_pessoa), prestador:prestadores(id, nome_completo), empresa_contabil:empresas_contabeis(id, razao_social, nome_fantasia), autor:perfis!registros_financeiros_criado_por_fkey(id, nome, email, avatar_url)";
 
 const n = Number;
 const paraResposta = (r: Linha): Registro => ({
@@ -43,6 +45,7 @@ const paraResposta = (r: Linha): Registro => ({
   tipoConta: r.tipo_conta,
   chavePix: r.chave_pix,
   criadoEm: r.created_at,
+  autor: r.autor ? { id: r.autor.id, nome: r.autor.nome || r.autor.email, avatarUrl: urlAvatar(r.autor.avatar_url) } : null,
 });
 
 /** Lista branca. Cliente/prestador/empresa ordenam pelo nome (to-one embutido) e filtram pelo id (opções). */

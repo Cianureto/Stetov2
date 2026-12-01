@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { FormTela } from "@/components/ui/moldura-formulario";
 import { SecaoFormulario } from "@/components/ui/secao-formulario";
 import { useAcao } from "@/hooks/useAcao";
+import { usePermissao } from "@/hooks/usePermissao";
 import { useVoltar } from "@/hooks/useVoltar";
 import { formatarDocumento, formatarMoeda } from "@/lib/format";
 import { lerDanfse } from "@/lib/importacao/danfse";
@@ -22,7 +23,7 @@ const problemas = (n: NotaXml) => [!n.competencia && "sem competência", !n.valo
 
 /** /importacao/xml — lê as NFSe (XML ou PDF da DANFSe) no navegador, mostra o que entendeu e importa como registros financeiros. */
 export default function ImportarXmlPage() {
-  const voltar = useVoltar("/importacao");
+  const voltar = useVoltar(usePermissao("importacao.executar") ? "/importacao" : "/registros");
   const [lidas, setLidas] = useState<Lida[]>([]);
   const [criarFaltantes, setCriarFaltantes] = useState(true);
   const [resultado, setResultado] = useState<Importacao | null>(null);

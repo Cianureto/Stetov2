@@ -10,6 +10,8 @@ export type Usuario = {
   empresa: { id: string; nome: string; isSteto: boolean };
   /** Permissões do perfil (lib/permissoes.ts). Sem lista = acesso total (administrador). */
   permissoes?: string[];
+  /** URL pública da foto de perfil (sem foto: iniciais). */
+  avatarUrl?: string;
   /** Senha temporária (criada ou redefinida pelo administrador): a troca é obrigatória antes de usar o app. */
   trocarSenha?: boolean;
 };

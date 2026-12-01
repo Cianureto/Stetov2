@@ -1,17 +1,17 @@
-import { useState, type FormEvent } from "react";
-import { LogOut, MonitorSmartphone } from "lucide-react";
+import { useRef, useState, type FormEvent } from "react";
+import { Camera, LogOut, MonitorSmartphone, Trash2 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { api } from "@/api/client";
 import { supabase } from "@/api/supabase";
 import { FormTrocarSenha } from "@/components/conta/FormTrocarSenha";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { AvatarUsuario } from "@/components/ui/avatar-usuario";
 import { Button } from "@/components/ui/button";
 import { confirmar } from "@/components/ui/confirmar";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/context/useAuth";
 import { useAcao } from "@/hooks/useAcao";
-import { iniciais } from "@/lib/format";
+import { recortarFoto } from "@/lib/avatar";
 import { papelDoUsuario } from "@/lib/navegacao";
 
 function Secao({ titulo, descricao, children }: { titulo: string; descricao?: string; children: React.ReactNode }) {
@@ -32,7 +32,27 @@ export default function PerfilPage() {
   const [nome, setNome] = useState(usuario?.nome ?? "");
   const salvarNome = useAcao("Não foi possível salvar o nome.");
   const sairTodos = useAcao("Não foi possível encerrar as sessões.");
+  const foto = useAcao("Não foi possível trocar a foto.");
+  const seletorFoto = useRef<HTMLInputElement>(null);
   if (!usuario) return null;
+
+  async function trocarFoto(arquivo: File | undefined) {
+    if (!arquivo) return;
+    await foto.executar(async () => {
+      await api.put("/perfil/foto", { foto: await recortarFoto(arquivo) });
+      await recarregarUsuario();
+      toast.success("Foto atualizada", { description: "Ela aparece no seu perfil e nos registros que você lançar." });
+    });
+  }
+
+  async function removerFoto() {
+    if (!(await confirmar({ titulo: "Remover a foto?", descricao: "No lugar dela aparecem as suas iniciais.", acao: "Remover foto" }))) return;
+    await foto.executar(async () => {
+      await api.delete("/perfil/foto");
+      await recarregarUsuario();
+      toast.success("Foto removida");
+    });
+  }
 
   async function enviarNome(e: FormEvent) {
     e.preventDefault();
@@ -54,13 +74,46 @@ export default function PerfilPage() {
   return (
     <div className="space-y-6 pb-10">
       <header className="flex items-center gap-4">
-        <Avatar className="h-14 w-14 ring-2 ring-realce/40"><AvatarFallback className="text-lg">{iniciais(usuario.nome)}</AvatarFallback></Avatar>
+        {/* Foto: clicar troca; o lápis da câmera deixa claro que dá para mudar. */}
+        <button
+          type="button"
+          onClick={() => seletorFoto.current?.click()}
+          disabled={foto.pendente}
+          className="group relative shrink-0 rounded-full outline-none focus-visible:shadow-[var(--anel-foco)]"
+          aria-label={usuario.avatarUrl ? "Trocar a foto de perfil" : "Adicionar foto de perfil"}
+        >
+          <AvatarUsuario nome={usuario.nome} url={usuario.avatarUrl} className={`size-16 text-lg shadow-[var(--shadow-md)] transition-[filter] group-hover:brightness-90 ${foto.pendente ? "animate-pulse" : ""}`} />
+          <span aria-hidden className="absolute -bottom-0.5 -right-0.5 grid size-7 place-items-center rounded-full bg-azul-600 text-white shadow-[var(--shadow-sm)] ring-2 ring-white transition-transform group-hover:scale-110">
+            <Camera className="size-3.5" />
+          </span>
+        </button>
+        <input ref={seletorFoto} type="file" accept="image/*" className="hidden" onChange={(e) => { void trocarFoto(e.target.files?.[0]); e.target.value = ""; }} />
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-foreground-muted">Minha conta</p>
           <h1 className="truncate font-titulo text-2xl font-bold">{usuario.nome}</h1>
           <p className="truncate text-sm text-foreground-muted">{papelDoUsuario(usuario)}</p>
         </div>
       </header>
+
+      <Secao titulo="Foto de perfil" descricao="Aparece no seu perfil, no menu e ao lado dos registros financeiros que você lançar ou importar.">
+        <div className="space-y-3">
+          {foto.erro && <p role="alert" className="rounded-lg bg-[var(--danger-soft)] px-3 py-2 text-sm text-[var(--danger)]">{foto.erro}</p>}
+          <div className="flex items-center gap-4">
+            <AvatarUsuario nome={usuario.nome} url={usuario.avatarUrl} className="size-14 text-base" />
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="secondary" disabled={foto.pendente} onClick={() => seletorFoto.current?.click()}>
+                <Camera className="size-4" aria-hidden /> {foto.pendente ? "Enviando..." : usuario.avatarUrl ? "Trocar foto" : "Escolher foto"}
+              </Button>
+              {usuario.avatarUrl && (
+                <Button type="button" variant="ghost" disabled={foto.pendente} onClick={() => void removerFoto()}>
+                  <Trash2 className="size-4" aria-hidden /> Remover
+                </Button>
+              )}
+            </div>
+          </div>
+          <p className="text-xs text-foreground-muted">JPG, PNG ou WebP. A foto é recortada no centro em formato quadrado.</p>
+        </div>
+      </Secao>
 
       <Secao titulo="Dados pessoais" descricao="O e-mail é o seu login; para trocá-lo, fale com o administrador.">
         <form onSubmit={enviarNome} className="space-y-3">

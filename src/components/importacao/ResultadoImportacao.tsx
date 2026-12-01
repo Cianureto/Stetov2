@@ -3,9 +3,12 @@ import { CheckCircle2, Download, TriangleAlert } from "lucide-react";
 import type { Importacao } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { baixarErros } from "@/lib/importacao/erros";
+import { usePermissao } from "@/hooks/usePermissao";
 
 /** Resumo depois de importar: o que entrou, o que falhou (com as primeiras linhas) e o que foi criado. */
 export function ResultadoImportacao({ importacao, onOutra }: { importacao: Importacao; onOutra: () => void }) {
+  // Quem só importa notas (usuário comum) não vê o histórico: volta para os registros.
+  const podeHistorico = usePermissao("importacao.executar");
   const ok = importacao.falhadas === 0;
   return (
     <section className="card space-y-4 p-4 sm:p-6" role="status">
@@ -32,7 +35,11 @@ export function ResultadoImportacao({ importacao, onOutra }: { importacao: Impor
       )}
       <div className="flex flex-wrap gap-2 border-t border-borda pt-4">
         <Button variant="secondary" onClick={onOutra}>Importar outro arquivo</Button>
-        <Button variant="accent" asChild><Link to="/importacao">Ver histórico</Link></Button>
+        {podeHistorico ? (
+          <Button variant="accent" asChild><Link to="/importacao">Ver histórico</Link></Button>
+        ) : (
+          <Button variant="accent" asChild><Link to="/registros">Ver registros</Link></Button>
+        )}
       </div>
     </section>
   );

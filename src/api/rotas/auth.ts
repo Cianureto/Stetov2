@@ -1,6 +1,7 @@
 import { erroHttp, rota } from "@/api/client";
 import { supabase } from "@/api/supabase";
 import type { Usuario } from "@/context/useAuth";
+import { urlAvatar } from "@/lib/avatar";
 import { permissoesDoPapel } from "@/lib/permissoes";
 
 /** Usuário logado com empresa e permissões. 404 = logado, mas sem perfil (conta não vinculada). */
@@ -25,6 +26,7 @@ rota("GET", "/auth/me", async () => {
     empresa: { id: data.empresa.id, nome: data.empresa.nome, isSteto: data.empresa.is_steto },
     permissoes: permissoesDoPapel(data.papel),
     trocarSenha: !!extra.trocar_senha,
+    avatarUrl: urlAvatar(data.avatar_url),
   };
   return usuario;
 });

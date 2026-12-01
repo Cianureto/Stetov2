@@ -77,7 +77,7 @@ export default function App() {
 
               <Route path="/importacao" element={<ComPermissao permissao="importacao.executar"><ImportacaoPage /></ComPermissao>} />
               <Route path="/importacao/planilha" element={<ComPermissao permissao="importacao.executar"><ImportarPlanilhaPage /></ComPermissao>} />
-              <Route path="/importacao/xml" element={<ComPermissao permissao="importacao.executar"><ImportarXmlPage /></ComPermissao>} />
+              <Route path="/importacao/xml" element={<ComPermissao permissao="importacao.notas"><ImportarXmlPage /></ComPermissao>} />
               <Route path="/acessos" element={<ComPermissao permissao="acessos.gerenciar"><AcessosPage /></ComPermissao>} />
               <Route path="/acessos/novo" element={<ComPermissao permissao="acessos.gerenciar"><NovoUsuarioPage /></ComPermissao>} />
               <Route path="/empresas" element={<ComPermissao permissao="empresas.gerenciar"><EmpresasPage /></ComPermissao>} />

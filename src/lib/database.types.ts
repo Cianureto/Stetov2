@@ -389,6 +389,7 @@ export type Database = {
       perfis: {
         Row: {
           ativo: boolean
+          avatar_url: string | null
           trocar_senha: boolean
           created_at: string
           email: string
@@ -401,6 +402,7 @@ export type Database = {
         }
         Insert: {
           ativo?: boolean
+          avatar_url?: string | null
           trocar_senha?: boolean
           created_at?: string
           email: string
@@ -413,6 +415,7 @@ export type Database = {
         }
         Update: {
           ativo?: boolean
+          avatar_url?: string | null
           trocar_senha?: boolean
           created_at?: string
           email?: string
@@ -618,6 +621,7 @@ export type Database = {
           competencia: string
           conta: string | null
           created_at: string
+          criado_por: string | null
           data_pagamento: string | null
           desconto_adicional: number
           desconto_adicional_percent: number
@@ -664,6 +668,7 @@ export type Database = {
           competencia: string
           conta?: string | null
           created_at?: string
+          criado_por?: string | null
           data_pagamento?: string | null
           desconto_adicional?: number
           desconto_adicional_percent?: number
@@ -710,6 +715,7 @@ export type Database = {
           competencia?: string
           conta?: string | null
           created_at?: string
+          criado_por?: string | null
           data_pagamento?: string | null
           desconto_adicional?: number
           desconto_adicional_percent?: number
@@ -745,6 +751,13 @@ export type Database = {
             columns: ["cliente_id"]
             isOneToOne: false
             referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "registros_financeiros_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
             referencedColumns: ["id"]
           },
           {

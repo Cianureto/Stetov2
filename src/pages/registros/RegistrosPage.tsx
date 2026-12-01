@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { CheckCircle2, Download, RotateCcw, Trash2, XCircle } from "lucide-react";
 import { toast } from "@/lib/toast";
 import type { ListaRegistros, OpcaoApi, Registro, ResumoRegistros } from "@/api/types";
+import { AutorRegistro } from "@/components/registros/AutorRegistro";
 import { BadgeSituacao } from "@/components/registros/BadgeSituacao";
 import { colunasRegistros } from "@/components/registros/colunasRegistros";
 import { AbasContagem } from "@/components/tabela/AbasContagem";
@@ -140,7 +141,8 @@ export default function RegistrosPage() {
           vazio="Nenhum registro lançado."
           renderCelular={(reg) => (
             <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
+              <AutorRegistro autor={reg.autor} className="mt-0.5" />
+              <div className="min-w-0 flex-1">
                 <div className="truncate font-medium">{reg.cliente.razaoSocial}</div>
                 <div className="truncate text-xs text-foreground-muted">{reg.prestador.nomeCompleto}</div>
                 <div className="text-xs tabular-nums text-foreground-muted">{competenciaParaTela(reg.competencia)}{reg.numeroNfs && ` · NFS ${reg.numeroNfs}`}</div>

@@ -45,6 +45,9 @@ describe("ações, busca e papel", () => {
   it("ações rápidas pelas permissões", () => {
     expect(acoesVisiveis(usuario).map((a) => a.href)).toContain("/registros/novo");
     expect(acoesVisiveis(null)).toEqual([]);
+    // Usuário comum importa notas (XML/PDF) pelo Novo, mas não vê a tela de Importação (planilhas e histórico).
+    expect(acoesVisiveis(usuario).map((a) => a.href)).toContain("/importacao/xml");
+    expect(secoesVisiveis(usuario).flatMap((s) => s.itens.map((i) => i.href))).not.toContain("/importacao");
   });
   it("busca sem acento, ações antes das telas", () => {
     const r = resultadosDaBusca("contabeis", secoesVisiveis(adminSteto), acoesVisiveis(adminSteto));

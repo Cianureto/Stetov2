@@ -51,7 +51,7 @@ const aparecer = (i: number) => ({
 /**
  * Menu "Novo" no estilo pasta do iOS: o painel cresce a partir do "+" que foi tocado (barra lateral ou
  * barra de abas do celular), com o fundo desfocado, e os ícones dos cartões aparecem crescendo em sequência.
- * Fecha fazendo o caminho de volta. Atalhos 1–4 no teclado. Quem pede menos movimento vê o painel abrir sem a viagem.
+ * Fecha fazendo o caminho de volta. Atalhos numéricos (1, 2, 3…) no teclado. Quem pede menos movimento vê o painel abrir sem a viagem.
  */
 export function PastaAcoes({ aberta, origem, acoes, onFechar, onEscolher }: {
   aberta: boolean;
@@ -104,7 +104,7 @@ export function PastaAcoes({ aberta, origem, acoes, onFechar, onEscolher }: {
                       animate={{ backgroundColor: "rgba(255,255,255,0.74)" }}
                       exit={{ backgroundColor: corOrigem, pointerEvents: "none" }}
                     >
-                      <div className="grid grid-cols-2 gap-x-3 gap-y-6">
+                      <div className={cn("grid gap-x-3 gap-y-6", acoes.length > 4 ? "grid-cols-3" : "grid-cols-2")}>
                         {acoes.map((a, i) => (
                           <motion.button
                             key={a.href}
@@ -181,7 +181,11 @@ export function PastaAcoes({ aberta, origem, acoes, onFechar, onEscolher }: {
                           key={a.href}
                           type="button"
                           onClick={() => onEscolher(a)}
-                          className="group relative flex min-h-32 w-full flex-col items-start gap-3 p-3.5 text-left outline-none md:min-h-40 md:gap-4 md:p-5 [&:focus-visible>.fundo-cartao]:border-azul-500 [&:focus-visible>.fundo-cartao]:shadow-[var(--anel-foco)]"
+                          className={cn(
+                            "group relative flex min-h-32 w-full flex-col items-start gap-3 p-3.5 text-left outline-none md:min-h-40 md:gap-4 md:p-5 [&:focus-visible>.fundo-cartao]:border-azul-500 [&:focus-visible>.fundo-cartao]:shadow-[var(--anel-foco)]",
+                            // Sobrou um sozinho na última linha (ex.: Importar notas): vira um cartão largo, deitado.
+                            acoes.length % 2 === 1 && i === acoes.length - 1 && "col-span-2 min-h-0 flex-row items-center md:min-h-0 md:flex-row md:items-center",
+                          )}
                         >
                           {/* Fundo do cartão: aparece depois; o ícone não some porque viaja por fora dele. */}
                           <motion.span

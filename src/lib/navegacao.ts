@@ -79,6 +79,7 @@ export const ACOES: AcaoRapida[] = [
   { href: "/contas/nova", label: "Nova conta", descricao: "Conta a pagar ou a receber", Icone: Wallet, permissao: "contas.gerenciar" },
   { href: "/clientes/novo", label: "Novo cliente", descricao: "Hospital ou clínica", Icone: Hospital, permissao: "clientes.gerenciar" },
   { href: "/prestadores/novo", label: "Novo prestador", descricao: "Médico que recebe repasses", Icone: UserPlus, permissao: "prestadores.gerenciar" },
+  { href: "/importacao/xml", label: "Importar notas", descricao: "NFS-e em XML ou PDF, uma ou várias de uma vez", Icone: FileUp, permissao: "importacao.notas" },
 ];
 
 type Usuario = Parameters<typeof pode>[0];

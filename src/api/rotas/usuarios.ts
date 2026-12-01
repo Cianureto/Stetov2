@@ -5,10 +5,11 @@ import { lerConsulta, listarNoBanco, type Campos } from "@/api/listagem";
 import { supabase } from "@/api/supabase";
 import type { Empresa, ListaEmpresas, ListaUsuarios, Usuario } from "@/api/types";
 import { executarEmMassa, validar } from "@/api/validacao";
+import { BUCKET_AVATARES, urlAvatar } from "@/lib/avatar";
 
-type LinhaPerfil = { id: string; nome: string | null; email: string; papel: "admin" | "usuario"; ativo?: boolean; trocar_senha?: boolean; created_at: string; empresa?: { id: string; nome: string } | null };
+type LinhaPerfil = { id: string; nome: string | null; email: string; avatar_url?: string | null; papel: "admin" | "usuario"; ativo?: boolean; trocar_senha?: boolean; created_at: string; empresa?: { id: string; nome: string } | null };
 const paraUsuario = (p: LinhaPerfil): Usuario => ({
-  id: p.id, nome: p.nome || p.email, email: p.email, papel: p.papel, ativo: p.ativo ?? true, trocarSenha: !!p.trocar_senha, criadoEm: p.created_at,
+  id: p.id, nome: p.nome || p.email, email: p.email, papel: p.papel, ativo: p.ativo ?? true, trocarSenha: !!p.trocar_senha, criadoEm: p.created_at, avatarUrl: urlAvatar(p.avatar_url),
   empresa: p.empresa ?? undefined,
 });
 
@@ -108,6 +109,38 @@ rota("PATCH", "/perfil", async ({ corpo }) => {
   if (!count) throw erroHttp(403, "Não foi possível salvar: o banco ainda não permite editar o próprio perfil (aplique a migration de usuários).");
   return { ok: true };
 });
+
+/** Foto de perfil: grava a nova (já recortada pelo app) com nome novo e apaga as anteriores da pasta. */
+rota("PUT", "/perfil/foto", async ({ corpo }) => {
+  const foto = (corpo as { foto?: unknown })?.foto;
+  if (!(foto instanceof Blob)) throw erroHttp(400, "Escolha uma imagem.");
+  if (foto.size > 1024 * 1024) throw erroHttp(400, "A foto ficou grande demais. Tente outra imagem.");
+  const { data: u } = await supabase.auth.getUser();
+  if (!u.user) throw erroHttp(401, "Sua sessão terminou. Entre de novo para continuar.");
+  const caminho = `${u.user.id}/${crypto.randomUUID()}.webp`;
+  const { error: e1 } = await supabase.storage.from(BUCKET_AVATARES).upload(caminho, foto, { contentType: "image/webp", cacheControl: "31536000" });
+  if (e1) throw erroHttp(400, "Não foi possível enviar a foto.");
+  const { error: e2 } = await supabase.from("perfis").update({ avatar_url: caminho }).eq("id", u.user.id);
+  if (e2) throw e2;
+  await apagarFotos(u.user.id, caminho);
+  return { avatarUrl: urlAvatar(caminho) };
+});
+
+rota("DELETE", "/perfil/foto", async () => {
+  const { data: u } = await supabase.auth.getUser();
+  if (!u.user) throw erroHttp(401, "Sua sessão terminou. Entre de novo para continuar.");
+  const { error } = await supabase.from("perfis").update({ avatar_url: null }).eq("id", u.user.id);
+  if (error) throw error;
+  await apagarFotos(u.user.id);
+  return { ok: true };
+});
+
+/** Apaga as fotos da pasta do usuário (menos a `manter`). Falhar aqui não atrapalha: só sobra arquivo velho. */
+async function apagarFotos(usuarioId: string, manter?: string) {
+  const { data } = await supabase.storage.from(BUCKET_AVATARES).list(usuarioId, { limit: 100 });
+  const velhas = (data ?? []).map((f) => `${usuarioId}/${f.name}`).filter((c) => c !== manter);
+  if (velhas.length) await supabase.storage.from(BUCKET_AVATARES).remove(velhas);
+}
 
 /** Troca a própria senha (Supabase Auth) e tira a marca de senha temporária. */
 rota("POST", "/perfil/senha", async ({ corpo }) => {

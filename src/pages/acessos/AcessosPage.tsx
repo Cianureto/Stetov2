@@ -19,6 +19,7 @@ import { emMassa, plural, type AcaoTabela } from "@/lib/acoesTabela";
 import { mensagemErro } from "@/lib/erros";
 import { formatarData } from "@/lib/format";
 import type { Coluna } from "@/lib/tabela";
+import { AvatarUsuario } from "@/components/ui/avatar-usuario";
 
 const chave = (u: Usuario) => u.id;
 const nome = (u: Usuario) => u.nome;
@@ -80,9 +81,12 @@ export default function AcessosPage() {
     {
       chave: "nome", titulo: "Usuário", filtro: { tipo: "texto" },
       render: (u) => (
-        <div className="min-w-0">
-          <div className="truncate font-medium">{u.nome}{u.id === eu?.id && <span className="ml-1.5 text-xs font-normal text-foreground-muted">(você)</span>}</div>
-          <div className="truncate text-xs text-foreground-muted">{u.email}</div>
+        <div className="flex min-w-0 items-center gap-3">
+          <AvatarUsuario nome={u.nome} url={u.avatarUrl} />
+          <div className="min-w-0">
+            <div className="truncate font-medium">{u.nome}{u.id === eu?.id && <span className="ml-1.5 text-xs font-normal text-foreground-muted">(você)</span>}</div>
+            <div className="truncate text-xs text-foreground-muted">{u.email}</div>
+          </div>
         </div>
       ),
     },
@@ -124,7 +128,7 @@ export default function AcessosPage() {
           renderCelular={(u) => (
             <div className="space-y-2">
               <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0"><div className="font-medium">{u.nome}</div><div className="truncate text-xs text-foreground-muted">{u.email}</div></div>
+                <div className="flex min-w-0 items-center gap-3"><AvatarUsuario nome={u.nome} url={u.avatarUrl} /><div className="min-w-0"><div className="font-medium">{u.nome}</div><div className="truncate text-xs text-foreground-muted">{u.email}</div></div></div>
                 <Situacao u={u} />
               </div>
               {u.id !== eu?.id && (

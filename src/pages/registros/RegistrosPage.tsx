@@ -21,6 +21,7 @@ import { mensagemErro } from "@/lib/erros";
 import { formatarData, formatarMoeda } from "@/lib/format";
 import { SITUACAO_REGISTRO_LABEL, TIPO_PAGAMENTO_LABEL } from "@/lib/labels";
 import { competenciaParaTela } from "@/lib/repasse";
+import { resumoDosRegistros } from "@/lib/resumoSelecao";
 
 const chave = (r: Registro) => r.id;
 const nome = (r: Registro) => `${r.cliente.razaoSocial} · ${r.prestador.nomeCompleto}`;
@@ -91,24 +92,29 @@ export default function RegistrosPage() {
   }, [buscarTodas]);
 
   const r = resumo.dados;
+  // Com registros marcados, os números do topo somam só eles (o total geral vai para a nota de cada número).
+  const selecionadas = controle.selecionadas;
+  const sel = useMemo(() => (selecionadas.size ? resumoDosRegistros(selecionadas.values()) : null), [selecionadas]);
+  const de = (total: number | undefined, dinheiro = true) => (sel && total !== undefined ? `de ${dinheiro ? formatarMoeda(total) : total.toLocaleString("pt-BR")} no total` : undefined);
+  const n = sel ?? r;
   return (
     <div className="space-y-6">
       <CabecalhoHero
         falhou={!!resumo.erro && !r}
         atualizando={resumo.carregando && !!r}
-        rotulo="Financeiro"
+        rotulo={sel ? `${plural(sel.quantidade, "registro selecionado", "registros selecionados")}` : "Financeiro"}
         titulo="Registros financeiros"
-        descricao="Notas emitidas para os clientes e o repasse de cada uma ao prestador."
+        descricao={sel ? "Os números abaixo somam só os registros marcados na tabela. Desmarque para voltar ao total." : "Notas emitidas para os clientes e o repasse de cada uma ao prestador."}
         acao={podeGerenciar ? (
           <button type="button" onClick={() => navigate("/registros/novo")} className={classeAcaoHero}>
             <ChipIconeAcao /> Novo registro
           </button>
         ) : undefined}
         numeros={[
-          { valor: r ? formatarMoeda(r.valorNf) : undefined, rotulo: "Valor das notas" },
-          { valor: r ? formatarMoeda(r.repassePendente) : undefined, rotulo: "Repasse pendente", tom: "aviso" },
-          { valor: r ? formatarMoeda(r.repassePago) : undefined, rotulo: "Repasse pago", tom: "marca" },
-          { valor: r?.quantidade, rotulo: "Notas lançadas" },
+          { valor: n ? formatarMoeda(n.valorNf) : undefined, rotulo: sel ? "Valor das notas selecionadas" : "Valor das notas", nota: de(r?.valorNf) },
+          { valor: n ? formatarMoeda(n.repassePendente) : undefined, rotulo: "Repasse pendente", tom: "aviso", nota: de(r?.repassePendente) },
+          { valor: n ? formatarMoeda(n.repassePago) : undefined, rotulo: "Repasse pago", tom: "marca", nota: de(r?.repassePago) },
+          { valor: n?.quantidade, rotulo: sel ? "Notas selecionadas" : "Notas lançadas", nota: de(r?.quantidade, false) },
         ]}
       />
       <AbasContagem rotulo="Situação" valor={aba} onChange={setAba} abas={[

@@ -26,7 +26,7 @@ function Aba({ item }: { item: ItemMenu }) {
  * Barra de abas flutuante do celular e do tablet em pé (padrão revenda): duas abas, o botão central
  * de ação rápida, a terceira aba e "Mais" (abre o menu completo). Some a partir de `lg`.
  */
-export function BarraAbas({ itens, maisAtivo, avisoMais, onAcaoRapida, rotuloAcao, onMais, pastaAberta = false }: {
+export function BarraAbas({ itens, maisAtivo, avisoMais, onAcaoRapida, rotuloAcao, onMais, pastaAberta = false, semViagem = false }: {
   itens: ItemMenu[];
   /** A tela atual está no menu "Mais" (não é uma aba). */
   maisAtivo: boolean;
@@ -37,6 +37,8 @@ export function BarraAbas({ itens, maisAtivo, avisoMais, onAcaoRapida, rotuloAca
   onMais: () => void;
   /** O menu Novo está aberto a partir daqui (o fundo do "+" virou o painel). */
   pastaAberta?: boolean;
+  /** Escolheu uma ação na pasta: o botão volta parado, sem a viagem de volta. */
+  semViagem?: boolean;
 }) {
   return (
     <nav aria-label="Navegação" className="fixed inset-x-3 bottom-0 z-30 mb-[calc(env(safe-area-inset-bottom)+0.75rem)] lg:hidden">
@@ -52,7 +54,7 @@ export function BarraAbas({ itens, maisAtivo, avisoMais, onAcaoRapida, rotuloAca
               aria-haspopup="dialog"
               className="relative grid h-12 w-12 place-items-center rounded-full text-white outline-none transition active:scale-95 focus-visible:ring-2 focus-visible:ring-marca focus-visible:ring-offset-2"
             >
-              <FundoBotaoAbas aberta={pastaAberta} />
+              <FundoBotaoAbas aberta={pastaAberta} semViagem={semViagem} />
               <Plus className={cn("relative size-6 transition-opacity", pastaAberta && "opacity-0")} strokeWidth={2.5} aria-hidden />
             </button>
           )}

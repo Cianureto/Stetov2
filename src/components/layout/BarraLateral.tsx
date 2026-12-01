@@ -51,7 +51,7 @@ function ItemLateral({ item, pendentes }: { item: ItemMenu; pendentes: number })
 }
 
 /** Barra lateral escura flutuante (a partir de `lg`): marca, ação rápida e seções do menu. */
-export function BarraLateral({ secoes, pendentes, inicio, onAcaoRapida, rotuloAcao, acoes = [], pastaAberta = false }: {
+export function BarraLateral({ secoes, pendentes, inicio, onAcaoRapida, rotuloAcao, acoes = [], pastaAberta = false, semViagem = false }: {
   secoes: SecaoMenu[];
   pendentes: number;
   inicio: string;
@@ -60,6 +60,8 @@ export function BarraLateral({ secoes, pendentes, inicio, onAcaoRapida, rotuloAc
   /** Ações do menu Novo (com mais de uma, o painel cresce a partir do "+"). */
   acoes?: AcaoRapida[];
   pastaAberta?: boolean;
+  /** Escolheu uma ação na pasta: o "+" volta parado, sem a viagem de volta. */
+  semViagem?: boolean;
 }) {
   return (
     <aside className="sticky top-0 hidden h-dvh p-3 pr-0 pt-[calc(env(safe-area-inset-top)+0.75rem)] lg:block">
@@ -76,7 +78,7 @@ export function BarraLateral({ secoes, pendentes, inicio, onAcaoRapida, rotuloAc
             className="group mb-5 flex h-12 w-full items-center gap-3 rounded-[14px] bg-[linear-gradient(135deg,var(--azul-500),var(--azul-600))] pl-2 pr-3 text-[15px] font-semibold text-white shadow-[0_10px_24px_-10px_rgba(58,110,242,0.9),inset_0_1px_0_rgb(255_255_255/0.22)] transition-[transform,filter,box-shadow] duration-[var(--dur-media)] ease-[var(--ease-saida)] hover:-translate-y-px hover:brightness-110 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
           >
             {acoes.length > 1 ? (
-              <IconeNovo aberta={pastaAberta} />
+              <IconeNovo aberta={pastaAberta} semViagem={semViagem} />
             ) : (
               <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-white/20 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.25)]">
                 <Plus className="size-[18px]" strokeWidth={2.5} />

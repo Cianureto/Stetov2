@@ -1,4 +1,5 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { Plus, X } from "lucide-react";
@@ -10,8 +11,15 @@ import { GRADIENTES_APP, idFundoPasta, MOLA_PASTA, type OrigemPasta } from "@/li
  * O "+" do botão "Novo" da barra lateral. É dele que o painel cresce ao abrir (layoutId); enquanto o painel
  * está aberto, fica só o espaço reservado.
  */
-export function IconeNovo({ aberta }: { aberta: boolean }) {
+export function IconeNovo({ aberta, semViagem = false }: { aberta: boolean; semViagem?: boolean }) {
   if (aberta) return <span aria-hidden className="block size-8 shrink-0" />;
+  // Logo depois de escolher uma ação: o "+" volta parado no lugar (sem voar do painel que está sumindo).
+  if (semViagem)
+    return (
+      <span aria-hidden className="grid size-8 shrink-0 place-items-center bg-white/20 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.25)]" style={{ borderRadius: 9 }}>
+        <Plus className="size-[18px]" strokeWidth={2.5} />
+      </span>
+    );
   return (
     <motion.span
       aria-hidden
@@ -26,8 +34,10 @@ export function IconeNovo({ aberta }: { aberta: boolean }) {
 }
 
 /** Fundo do botão "+" da barra de abas (celular): é ele que cresce até virar o painel. */
-export function FundoBotaoAbas({ aberta }: { aberta: boolean }) {
+export function FundoBotaoAbas({ aberta, semViagem = false }: { aberta: boolean; semViagem?: boolean }) {
   if (aberta) return null;
+  if (semViagem)
+    return <span aria-hidden className="absolute inset-0 bg-marca shadow-[inset_0_1px_0_rgb(255_255_255/0.25),var(--shadow-glow)]" style={{ borderRadius: 999 }} />;
   return (
     <motion.span
       aria-hidden
@@ -53,21 +63,38 @@ const aparecer = (i: number) => ({
  * barra de abas do celular), com o fundo desfocado, e os ícones dos cartões aparecem crescendo em sequência.
  * Fecha fazendo o caminho de volta. Atalhos numéricos (1, 2, 3…) no teclado. Quem pede menos movimento vê o painel abrir sem a viagem.
  */
-export function PastaAcoes({ aberta, origem, acoes, onFechar, onEscolher }: {
+export function PastaAcoes({ aberta, origem, acoes, onFechar, onEscolher, onSaiu }: {
   aberta: boolean;
   origem: OrigemPasta;
   acoes: AcaoRapida[];
   onFechar: () => void;
   onEscolher: (a: AcaoRapida) => void;
+  /** O painel terminou de sair (fim da animação de fechar). */
+  onSaiu?: () => void;
 }) {
   const doCelular = origem === "abas";
   // Cor de partida do painel: a do botão de onde ele sai (azul-céu na barra lateral, azul no "+" do celular).
   const corOrigem = doCelular ? "rgba(29,78,216,1)" : "rgba(58,110,242,1)";
   const painel = useRef<HTMLDivElement>(null);
+  // Escolheu uma ação: a tela já vai mudar, então o painel só some (sem encolher de volta até o "+", que deixava um
+  // quadrado azul no botão por um instante). Fechar sem escolher (X, Esc, fora) mantém o caminho de volta.
+  const [escolhida, setEscolhida] = useState(false);
+  const [abertaAntes, setAbertaAntes] = useState(aberta);
+  if (aberta !== abertaAntes) {
+    setAbertaAntes(aberta);
+    if (aberta) setEscolhida(false);
+  }
+  const escolher = (a: AcaoRapida) => {
+    flushSync(() => setEscolhida(true));
+    onEscolher(a);
+  };
+  const viagem = escolhida
+    ? { exit: { opacity: 0, scale: 0.96, pointerEvents: "none" as const, transition: { duration: 0.16, ease: "easeOut" as const } } }
+    : { layoutId: idFundoPasta(origem), exit: { backgroundColor: corOrigem, pointerEvents: "none" as const } };
   return (
     <MotionConfig transition={MOLA_PASTA} reducedMotion="user">
       <DialogPrimitive.Root open={aberta} onOpenChange={(abrir) => !abrir && onFechar()}>
-        <AnimatePresence>
+        <AnimatePresence onExitComplete={onSaiu}>
           {aberta && (
             <DialogPrimitive.Portal forceMount>
               <DialogPrimitive.Overlay asChild forceMount>
@@ -97,19 +124,18 @@ export function PastaAcoes({ aberta, origem, acoes, onFechar, onEscolher }: {
                     <motion.div
                       ref={painel}
                       tabIndex={-1}
-                      layoutId={idFundoPasta(origem)}
+                      {...viagem}
                       className="pointer-events-auto w-[min(19.5rem,calc(100vw-3rem))] px-5 pb-6 pt-6 shadow-[0_30px_70px_-24px_rgba(11,27,54,0.55),inset_0_0_0_1px_rgba(255,255,255,0.6)] outline-none backdrop-blur-2xl"
                       style={{ borderRadius: 38 }}
                       initial={{ backgroundColor: corOrigem }}
                       animate={{ backgroundColor: "rgba(255,255,255,0.74)" }}
-                      exit={{ backgroundColor: corOrigem, pointerEvents: "none" }}
                     >
                       <div className={cn("grid gap-x-3 gap-y-6", acoes.length > 4 ? "grid-cols-3" : "grid-cols-2")}>
                         {acoes.map((a, i) => (
                           <motion.button
                             key={a.href}
                             type="button"
-                            onClick={() => onEscolher(a)}
+                            onClick={() => escolher(a)}
                             initial={{ opacity: 0, scale: 0.4 }}
                             animate={{ opacity: 1, scale: 1, transition: { ...MOLA_PASTA, delay: 0.1 + i * 0.05 } }}
                             exit={{ opacity: 0, scale: 0.4, transition: { duration: 0.12 } }}
@@ -147,19 +173,18 @@ export function PastaAcoes({ aberta, origem, acoes, onFechar, onEscolher }: {
                     const n = Number(e.key);
                     if (Number.isInteger(n) && n >= 1 && n <= acoes.length && !e.metaKey && !e.ctrlKey && !e.altKey) {
                       e.preventDefault();
-                      onEscolher(acoes[n - 1]);
+                      escolher(acoes[n - 1]);
                     }
                   }}
                 >
                   <motion.div
                     ref={painel}
                     tabIndex={-1}
-                    layoutId={idFundoPasta(origem)}
+                    {...viagem}
                     className="pointer-events-auto relative w-full max-w-[44rem] overflow-hidden p-5 shadow-[0_30px_80px_-20px_rgba(11,27,54,0.45)] outline-none md:p-7"
                     style={{ borderRadius: 28 }}
                     initial={{ backgroundColor: corOrigem }}
                     animate={{ backgroundColor: "rgba(243,246,251,0.96)" }}
-                    exit={{ backgroundColor: corOrigem, pointerEvents: "none" }}
                   >
                     <motion.div {...aparecer(0)} className="mb-4 pr-10 md:mb-5">
                       <p className="texto-sobretitulo">Ações rápidas</p>
@@ -180,7 +205,7 @@ export function PastaAcoes({ aberta, origem, acoes, onFechar, onEscolher }: {
                         <button
                           key={a.href}
                           type="button"
-                          onClick={() => onEscolher(a)}
+                          onClick={() => escolher(a)}
                           className={cn(
                             "group relative flex min-h-32 w-full flex-col items-start gap-3 p-3.5 text-left outline-none md:min-h-40 md:gap-4 md:p-5 [&:focus-visible>.fundo-cartao]:border-azul-500 [&:focus-visible>.fundo-cartao]:shadow-[var(--anel-foco)]",
                             // Sobrou um sozinho na última linha (ex.: Importar notas): vira um cartão largo, deitado.

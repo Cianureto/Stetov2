@@ -36,6 +36,8 @@ export function AppShell({ pendentes = 0, telaCheia = false }: { pendentes?: num
   const abas = itensDaBarraDeAbas(secoes);
   const [maisAberto, setMaisAberto] = useState(false);
   const [acoesAbertas, setAcoesAbertas] = useState(false);
+  // Fechou a pasta escolhendo uma ação: até o painel sumir, o botão Novo volta sem a viagem de volta.
+  const [semViagem, setSemViagem] = useState(false);
   const [origemAcoes, setOrigemAcoes] = useState<OrigemPasta>("lateral");
   const [buscaAberta, setBuscaAberta] = useState(false);
   const [origemBusca, setOrigemBusca] = useState<OrigemBusca>("pc");
@@ -96,6 +98,7 @@ export function AppShell({ pendentes = 0, telaCheia = false }: { pendentes?: num
   const temPedidosForaDasAbas = pendentes > 0 && !abas.some((a) => a.contador === "pedidos");
 
   const escolherAcao = (a: AcaoRapida) => {
+    if (acoesAbertas) setSemViagem(true);
     setAcoesAbertas(false);
     navigate(a.href);
   };
@@ -112,7 +115,7 @@ export function AppShell({ pendentes = 0, telaCheia = false }: { pendentes?: num
   return (
     <div className="min-h-dvh bg-areia lg:grid lg:grid-cols-[272px_minmax(0,1fr)]">
       <PularParaConteudo />
-      <BarraLateral secoes={secoes} pendentes={pendentes} inicio={inicio} onAcaoRapida={acaoRapida && (() => acaoRapida("lateral"))} rotuloAcao={rotuloAcao} acoes={acoes} pastaAberta={acoesAbertas && origemAcoes === "lateral"} />
+      <BarraLateral secoes={secoes} pendentes={pendentes} inicio={inicio} onAcaoRapida={acaoRapida && (() => acaoRapida("lateral"))} rotuloAcao={rotuloAcao} acoes={acoes} pastaAberta={acoesAbertas && origemAcoes === "lateral"} semViagem={semViagem} />
 
       <div className="flex min-w-0 flex-col">
         <BarraSuperior secoes={secoes} inicio={inicio} onBuscar={abrirBusca} buscaAberta={buscaAberta} origemBusca={origemBusca} />
@@ -144,6 +147,7 @@ export function AppShell({ pendentes = 0, telaCheia = false }: { pendentes?: num
         avisoMais={temPedidosForaDasAbas}
         onAcaoRapida={acaoRapida && (() => acaoRapida("abas"))}
         pastaAberta={acoesAbertas && origemAcoes === "abas"}
+        semViagem={semViagem}
         rotuloAcao={rotuloAcao}
         onMais={() => setMaisAberto(true)}
       />
@@ -158,7 +162,7 @@ export function AppShell({ pendentes = 0, telaCheia = false }: { pendentes?: num
         secoes={secoes}
         pendentes={pendentes}
       />
-      <PastaAcoes aberta={acoesAbertas} origem={origemAcoes} onFechar={() => setAcoesAbertas(false)} acoes={acoes} onEscolher={escolherAcao} />
+      <PastaAcoes aberta={acoesAbertas} origem={origemAcoes} onFechar={() => setAcoesAbertas(false)} acoes={acoes} onEscolher={escolherAcao} onSaiu={() => setSemViagem(false)} />
       <PaletaBusca aberta={buscaAberta} origem={origemBusca} onFechar={() => setBuscaAberta(false)} secoes={secoes} acoes={acoes} />
     </div>
   );

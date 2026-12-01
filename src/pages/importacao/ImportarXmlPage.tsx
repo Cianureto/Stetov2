@@ -10,7 +10,9 @@ import { SecaoFormulario } from "@/components/ui/secao-formulario";
 import { useAcao } from "@/hooks/useAcao";
 import { useVoltar } from "@/hooks/useVoltar";
 import { formatarDocumento, formatarMoeda } from "@/lib/format";
+import { lerDanfse } from "@/lib/importacao/danfse";
 import { lerNfse, type NotaXml } from "@/lib/importacao/nfse";
+import { textoDoPdf } from "@/lib/importacao/pdf";
 import { competenciaCurta } from "@/lib/repasse";
 import { CaixaMarcar } from "@/components/ui/caixa-marcar";
 
@@ -18,7 +20,7 @@ type Lida = { arquivo: string; nota?: NotaXml; erro?: string };
 
 const problemas = (n: NotaXml) => [!n.competencia && "sem competência", !n.valorNf && "sem valor", !n.clienteNome && !n.clienteDocumento && "sem tomador", !n.prestadorNome && !n.prestadorCpf && "sem médico identificado"].filter(Boolean) as string[];
 
-/** /importacao/xml — lê as NFSe no navegador, mostra o que entendeu e importa como registros financeiros. */
+/** /importacao/xml — lê as NFSe (XML ou PDF da DANFSe) no navegador, mostra o que entendeu e importa como registros financeiros. */
 export default function ImportarXmlPage() {
   const voltar = useVoltar("/importacao");
   const [lidas, setLidas] = useState<Lida[]>([]);
@@ -29,15 +31,16 @@ export default function ImportarXmlPage() {
 
   async function ler(arquivos: File[]) {
     const novas = await Promise.all(
-      arquivos.filter((f) => f.name.toLowerCase().endsWith(".xml")).map(async (f): Promise<Lida> => {
+      arquivos.filter((f) => /\.(xml|pdf)$/i.test(f.name)).map(async (f): Promise<Lida> => {
+        const pdf = /\.pdf$/i.test(f.name);
         try {
-          return { arquivo: f.name, nota: lerNfse(await f.text(), f.name) };
+          return { arquivo: f.name, nota: pdf ? lerDanfse(await textoDoPdf(f), f.name) : lerNfse(await f.text(), f.name) };
         } catch (e) {
-          return { arquivo: f.name, erro: e instanceof Error ? e.message : "XML ilegível." };
+          return { arquivo: f.name, erro: e instanceof Error ? e.message : pdf ? "PDF ilegível." : "XML ilegível." };
         }
       }),
     );
-    if (!novas.length) return toast.error("Nenhum arquivo .xml escolhido.");
+    if (!novas.length) return toast.error("Nenhum arquivo .xml ou .pdf escolhido.");
     setLidas((atual) => [...atual, ...novas]);
   }
 
@@ -51,7 +54,7 @@ export default function ImportarXmlPage() {
           valorNf: n.valorNf, situacao: n.situacao, aliquotas: n.aliquotas, banco: n.banco, agencia: n.agencia, conta: n.conta, chavePix: n.chavePix,
         };
       });
-      const r = await api.post<Importacao>("/importacoes", { tipo: "registros_financeiros", nomeArquivo: validas.length === 1 ? validas[0].arquivo : `${validas.length} arquivos XML`, linhas, criarFaltantes });
+      const r = await api.post<Importacao>("/importacoes", { tipo: "registros_financeiros", nomeArquivo: validas.length === 1 ? validas[0].arquivo : `${validas.length} notas fiscais`, linhas, criarFaltantes });
       setResultado(r);
       toast[r.falhadas ? "warning" : "success"](`${r.importadas} de ${r.totalLinhas} notas importadas.`);
     });
@@ -61,8 +64,8 @@ export default function ImportarXmlPage() {
   return (
     <FormTela
       rotulo="Importação"
-      titulo="Importar XML de NFSe"
-      descricao="Escolha uma ou várias notas. Os percentuais de tributos vêm dos valores retidos em cada nota; o desconto padrão, do cadastro do prestador."
+      titulo="Importar notas fiscais (NFSe)"
+      descricao="Escolha uma ou várias notas, em XML ou no PDF da DANFSe (emissor nacional). Os percentuais de tributos vêm dos valores retidos em cada nota; o desconto padrão, do cadastro do prestador."
       onFechar={voltar}
       onSubmit={(e) => { e.preventDefault(); void importar(); }}
       erro={envio.erro}
@@ -74,7 +77,7 @@ export default function ImportarXmlPage() {
       }
     >
       <SecaoFormulario titulo="Arquivos">
-        <CampoArquivo aceita=".xml" multiplo onArquivos={(f) => void ler(f)} texto="Escolher arquivos XML" ajuda="Dá para escolher vários de uma vez" />
+        <CampoArquivo aceita=".xml,.pdf" multiplo onArquivos={(f) => void ler(f)} texto="Escolher arquivos XML ou PDF" ajuda="Dá para escolher vários de uma vez, misturando XML e PDF" />
         <label className="flex items-start gap-2.5 text-sm">
           <CaixaMarcar className="mt-0.5" marcada={criarFaltantes} onChange={setCriarFaltantes} />
           <span><span className="font-medium">Criar cadastros que faltam</span><span className="block text-xs text-foreground-muted">Tomadores, médicos e empresas não encontrados entram como provisórios para revisar em Pendências.</span></span>

@@ -47,7 +47,7 @@ describe("lerNfse", () => {
     expect(n.banco).toBe("ITAU - 341");
     expect(n.agencia).toBe("1234");
     expect(n.conta).toBe("56789-0");
-    expect(n.chavePix).toBe("JOAO@EXEMPLO.COM");
+    expect(n.chavePix).toBe("joao@exemplo.com");
   });
   it("prestador pessoa física: CPF e nome do próprio prestador; ISS retido zera a alíquota", () => {
     const xml = `<Nfse><Numero>9</Numero><DataEmissao>03/11/2026</DataEmissao><ValorServicos>1.000,00</ValorServicos><IssRetido>1</IssRetido><ValorIss>50,00</ValorIss>

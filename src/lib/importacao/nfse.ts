@@ -28,7 +28,7 @@ function textoDentro(doc: Document, pais: string[], tags: string[], transformar 
   return null;
 }
 
-function monetario(v: string | null): number {
+export function monetario(v: string | null): number {
   if (!v) return 0;
   const s = v.replace(/[^\d,.]/g, "");
   if (!s) return 0;
@@ -36,7 +36,7 @@ function monetario(v: string | null): number {
 }
 
 /** Competência → AAAA-MM-01. */
-function competencia(v: string | null): string {
+export function competencia(v: string | null): string {
   const s = (v ?? "").trim();
   let m = /^(\d{4})-(\d{2})/.exec(s);
   if (m) return `${m[1]}-${m[2]}-01`;
@@ -47,7 +47,7 @@ function competencia(v: string | null): string {
   return "";
 }
 
-const limparNome = (v: string | null | undefined) =>
+export const limparNome = (v: string | null | undefined) =>
   String(v ?? "")
     .replace(/\s+/g, " ")
     .replace(/\b(CPF|CNPJ|CRM|UF)\b[:\s-]*/gi, "")
@@ -56,14 +56,15 @@ const limparNome = (v: string | null | undefined) =>
     .replace(/[-,:;]+$/, "")
     .trim();
 
-const pareceEmpresa = (v: string) => {
+export const pareceEmpresa = (v: string) => {
   const t = limparNome(v).toUpperCase();
   return !!t && [" LTDA", " EIRELI", " S/A", " SA ", " SERVICOS", " CLINICA", " HOSPITAL", " CONSULTORIA", " EMPRESA", " SOCIEDADE", " ASSOCIADOS", " CENTRO MEDICO"].some((x) => t.includes(x));
 };
 
 const asciiMaiusculo = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
 
-function nomeDoMedicoNoTexto(texto: string | null): string {
+/** `primeiraLinha`: sem padrão reconhecido, usa a primeira linha do texto (serve na discriminação curta do XML; não na DANFSe). */
+export function nomeDoMedicoNoTexto(texto: string | null, primeiraLinha = true): string {
   if (!texto?.trim()) return "";
   const ascii = asciiMaiusculo(texto);
   const fim = "(?=\\s+(?:DADOS|BANCARIOS|CPF|CRM|BANCO|PIX|AGENCIA|CONTA)|\\s*$)";
@@ -79,11 +80,12 @@ function nomeDoMedicoNoTexto(texto: string | null): string {
     const c = (ascii.match(p)?.[1] ?? "").trim().replace(/\s+/g, " ").replace(/^(?:DRA?|DOUTORA?)\.?\s+/, "");
     if (c.length >= 4 && !pareceEmpresa(c)) return c;
   }
+  if (!primeiraLinha) return "";
   const primeira = texto.split(/\r?\n|;/).map(limparNome).find(Boolean) ?? "";
   return primeira && !pareceEmpresa(primeira) ? primeira : "";
 }
 
-function bancoNoTexto(texto: string | null) {
+export function bancoNoTexto(texto: string | null) {
   if (!texto) return {} as { banco?: string; agencia?: string; conta?: string; chavePix?: string };
   const a = asciiMaiusculo(texto);
   const r: { banco?: string; agencia?: string; conta?: string; chavePix?: string } = {};
@@ -93,11 +95,27 @@ function bancoNoTexto(texto: string | null) {
   if (ag) r.agencia = ag[1];
   const ct = a.match(/(?:CONTA(?:\s+CORRENTE)?|CC)\s*[:\s]+(\d[\d.-]+\d)/);
   if (ct) r.conta = ct[1];
-  const pix = a.match(/(?:CHAVE\s+PIX|PIX)\s*[:\s]+([^\s,;]+)/);
+  // A chave PIX sai do texto original (e-mail e chave aleatória não podem mudar de caixa).
+  const pix = texto.match(/(?:CHAVE\s+PIX|PIX)\s*[:\s]+([^\s,;]+)/i);
   if (pix) r.chavePix = pix[1];
   return r;
 }
 
+/**
+ * Nome do médico no nome do arquivo, quando a nota não traz (ex.: "NFS 01 - DR. DEAN - HEALTHDOC.pdf" → "DEAN"):
+ * o trecho entre hífens que começa com DR/DRA/DOUTOR(A).
+ */
+export function nomeDoMedicoNoArquivo(nomeArquivo: string): string {
+  const base = nomeArquivo.replace(/\.[a-z0-9]+$/i, "");
+  for (const trecho of base.split(/\s+-\s+|_/)) {
+    const m = asciiMaiusculo(trecho.trim()).match(/^(?:DRA?|DOUTORA?)\.?\s+([A-Z][A-Z\s.]{2,})$/);
+    const nome = m?.[1]?.replace(/\./g, " ").replace(/\s+/g, " ").trim() ?? "";
+    if (nome.length >= 3 && !pareceEmpresa(nome)) return nome;
+  }
+  return "";
+}
+
+/** Nota lida de um XML de NFSe ou do PDF da DANFSe (mesmo formato para a importação). */
 export type NotaXml = {
   nomeArquivo: string;
   numeroNfs: string;
@@ -136,7 +154,7 @@ export function lerNfse(xml: string, nomeArquivo = ""): NotaXml {
   const explicito = limparNome(nomeExplicito);
   const prestadorNome = explicito && !pareceEmpresa(explicito)
     ? explicito
-    : nomeDoMedicoNoTexto(discriminacao) || (docPrestador.length === 11 ? limparNome(razaoPrestador) : "");
+    : nomeDoMedicoNoTexto(discriminacao) || (docPrestador.length === 11 ? limparNome(razaoPrestador) : "") || nomeDoMedicoNoArquivo(nomeArquivo);
   const prestadorCpf = cpfExplicito.length === 11 ? cpfExplicito : docPrestador.length === 11 ? docPrestador : "";
 
   const valorServicos = textoTag(doc, "ValorServicos", "ValorBrutoNfse", "ValorTotalBruto", "ValorServicosPrestados");

@@ -72,12 +72,12 @@ export default function ImportacaoPage() {
       <CabecalhoHero
         rotulo="Administração"
         titulo="Importação"
-        descricao="Traga cadastros e notas de planilhas ou de arquivos XML de NFSe. Cada importação pode ser desfeita pelo histórico."
+        descricao="Traga cadastros e notas de planilhas ou de notas fiscais (XML ou PDF da NFSe). Cada importação pode ser desfeita pelo histórico."
         numeros={[{ valor: tabela.resposta?.meta.total, rotulo: "Importações feitas" }]}
       />
       <div className="grid gap-4 md:grid-cols-2">
         <Opcao para="/importacao/planilha" Icone={FileSpreadsheet} titulo="Planilha (Excel ou CSV)" texto="Registros, clientes, prestadores ou empresas contábeis, com o mapeamento das colunas." />
-        <Opcao para="/importacao/xml" Icone={FileCode2} titulo="XML de NFSe" texto="Uma ou várias notas de uma vez; cliente, prestador e valores são lidos da nota." />
+        <Opcao para="/importacao/xml" Icone={FileCode2} titulo="Notas fiscais (XML ou PDF)" texto="Uma ou várias NFSe de uma vez, em XML ou no PDF da DANFSe; cliente, prestador e valores são lidos da nota." />
       </div>
       <div className="card overflow-hidden">
         <h2 className="px-4 pt-4 font-titulo text-[15px] font-semibold">Histórico</h2>

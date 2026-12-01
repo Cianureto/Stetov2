@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Ban, KeyRound, RotateCcw, ShieldCheck, UserRound } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { api } from "@/api/client";
 import type { ListaUsuarios, Usuario } from "@/api/types";
 import { SenhaTemporaria } from "@/components/conta/SenhaTemporaria";

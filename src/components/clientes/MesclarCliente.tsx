@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { api } from "@/api/client";
 import type { Cliente, OpcaoApi } from "@/api/types";
 import { Button } from "@/components/ui/button";

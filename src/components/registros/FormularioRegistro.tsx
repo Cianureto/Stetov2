@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Plus } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { api } from "@/api/client";
 import type { OpcaoApi, Registro } from "@/api/types";
 import { FormularioCliente } from "@/components/clientes/FormularioCliente";
@@ -69,7 +69,7 @@ export function FormularioRegistro({ modo, registro, onFechar, onSalvo }: PropsF
         valorNf: l.valorNf, aliquotas: aliquotasNumero, descontoAdicional: l.descontoAdicional, acrescimo: l.acrescimo,
       };
       const salvo = registro ? await api.patch<Registro>(`/registros/${registro.id}`, corpo) : await api.post<Registro>("/registros", corpo);
-      toast.success(registro ? "Registro atualizado." : `Registro lançado: repasse de ${formatarMoeda(salvo.valorFinalRepasse)}.`);
+      toast.success(registro ? "Registro atualizado" : "Registro lançado", { description: `Repasse de ${formatarMoeda(salvo.valorFinalRepasse)} para ${salvo.prestador?.nomeCompleto ?? "o prestador"}.` });
       onSalvo(salvo);
     });
   }

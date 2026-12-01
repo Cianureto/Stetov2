@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { AlertTriangle } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { api } from "@/api/client";
 import type { OpcaoApi, Prestador, StatusAtivo } from "@/api/types";
 import { CamposBancarios, type DadosBancarios } from "@/components/prestadores/CamposBancarios";
@@ -62,7 +62,7 @@ export function FormularioPrestador({ modo, prestador, onFechar, onSalvo }: Prop
         ...banco, tipoConta: banco.tipoConta || null, clientes, empresasContabeis: contabeis,
       };
       const salvo = prestador ? await api.patch<Prestador>(`/prestadores/${prestador.id}`, corpo) : await api.post<Prestador>("/prestadores", corpo);
-      toast.success(prestador ? "Prestador atualizado." : `${salvo.nomeCompleto} cadastrado.`);
+      toast.success(prestador ? "Prestador atualizado" : "Prestador cadastrado", { description: salvo.nomeCompleto });
       onSalvo(salvo);
     });
   }

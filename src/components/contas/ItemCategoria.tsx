@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Check, EyeOff, Eye, Pencil, Trash2, X } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { confirmar } from "@/components/ui/confirmar";

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { InputSenha } from "@/components/ui/input-senha";

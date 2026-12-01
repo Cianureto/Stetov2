@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { LogOut, MonitorSmartphone } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { api } from "@/api/client";
 import { supabase } from "@/api/supabase";
 import { FormTrocarSenha } from "@/components/conta/FormTrocarSenha";

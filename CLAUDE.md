@@ -38,7 +38,7 @@ com indicadores + `AbasContagem`, tabelas com `useTabelaServidor(caminho, "chave
 `useAcoesTabela` e rota `POST /recurso/em-massa`, formulários de cadastro **em tela própria** (`Formulario<X>` com
 `MolduraFormulario` + `SecaoFormulario`, grids por container query `@2xl:`; edição via `TelaDoRegistro`; modal só dentro
 de outro formulário), `CampoMascara` para CPF/CNPJ/telefone/e-mail, `Seletor` (nunca `<select>`), `useDadosApi` +
-`EstadoCarga`, `useAcao` + toast em toda ação, imports absolutos `@/`, arquivos com menos de ~300 linhas, texto
+`EstadoCarga`, `useAcao` + toast em toda ação (`import { toast } from "@/lib/toast"`, nunca sonner; título curto + `description` com o detalhe, ex.: "Cliente cadastrado" / razão social; desenhado por `components/ui/toaster.tsx`: pilha com mola, abre no hover, arrastar descarta), imports absolutos `@/`, arquivos com menos de ~300 linhas, texto
 secundário em `text-foreground-muted`, alvos de toque de 44px.
 
 ## Design system (tokens em `src/index.css`; referência viva em `/design-system`, só no `npm run dev` — não vai para o site)

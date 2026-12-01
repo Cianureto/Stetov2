@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { api } from "@/api/client";
 import type { Categoria, ContaDetalhe, OpcaoApi } from "@/api/types";
 import { CamposAjustes } from "@/components/contas/CamposAjustes";
@@ -60,7 +60,7 @@ export function FormularioConta({ modo, conta, onFechar, onSalvo }: PropsFormula
         dataVencimento, status, dataPagamento: dataPagamento || null, bancoPagamento: banco || null, observacao, recorrente,
       };
       const salva = conta ? await api.patch<ContaDetalhe>(`/contas/${conta.id}`, corpo) : await api.post<ContaDetalhe>("/contas", corpo);
-      toast.success(conta ? "Conta atualizada." : recorrente ? "Conta cadastrada com 12 parcelas mensais." : "Conta cadastrada.");
+      toast.success(conta ? "Conta atualizada" : "Conta cadastrada", { description: recorrente && !conta ? `${salva.descricao} · 12 parcelas mensais.` : salva.descricao });
       onSalvo(salva);
     });
   }

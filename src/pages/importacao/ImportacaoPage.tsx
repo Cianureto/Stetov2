@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { Download, FileCode2, FileSpreadsheet, Undo2 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { api } from "@/api/client";
 import type { Importacao, ListaImportacoes } from "@/api/types";
 import { baixarErros } from "@/lib/importacao/erros";

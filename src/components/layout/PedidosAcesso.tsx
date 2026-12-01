@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Check, KeyRound, UserPlus, X } from "lucide-react";
 import { BotaoCopiar } from "@/components/ui/botao-copiar";
 import { api } from "@/api/client";

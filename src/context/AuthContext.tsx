@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { api, ApiError, quandoSessaoEncerrar } from "@/api/client";
 import { supabase } from "@/api/supabase";
 import { AuthContext, type Usuario } from "@/context/useAuth";

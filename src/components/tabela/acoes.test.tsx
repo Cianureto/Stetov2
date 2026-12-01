@@ -12,7 +12,7 @@ import type { Coluna } from "@/lib/tabela";
 
 const toastSucesso = vi.fn();
 const toastErro = vi.fn();
-vi.mock("sonner", () => ({ toast: { success: (...a: unknown[]) => toastSucesso(...a), error: (...a: unknown[]) => toastErro(...a) } }));
+vi.mock("@/lib/toast", () => ({ toast: { success: (...a: unknown[]) => toastSucesso(...a), error: (...a: unknown[]) => toastErro(...a) } }));
 
 afterEach(() => {
   cleanup();

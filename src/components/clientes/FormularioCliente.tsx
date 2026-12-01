@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { api } from "@/api/client";
 import type { Cliente, StatusCliente } from "@/api/types";
 import { CamposAliquotas } from "@/components/clientes/CamposAliquotas";
@@ -57,7 +57,7 @@ export function FormularioCliente({ modo, cliente, onFechar, onSalvo }: PropsFor
         ...Object.fromEntries(ALIQUOTAS.map(([k]) => [k, lerNumeroBR(aliquotas[k])])),
       };
       const salvo = cliente ? await api.patch<Cliente>(`/clientes/${cliente.id}`, corpo) : await api.post<Cliente>("/clientes", corpo);
-      toast.success(cliente ? "Cliente atualizado." : `${salvo.razaoSocial} cadastrado.`);
+      toast.success(cliente ? "Cliente atualizado" : "Cliente cadastrado", { description: salvo.razaoSocial });
       onSalvo(salvo);
     });
   }

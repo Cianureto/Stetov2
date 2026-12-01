@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { CheckCircle2, Download, RotateCcw, Trash2, XCircle } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import type { ListaRegistros, OpcaoApi, Registro, ResumoRegistros } from "@/api/types";
 import { BadgeSituacao } from "@/components/registros/BadgeSituacao";
 import { colunasRegistros } from "@/components/registros/colunasRegistros";

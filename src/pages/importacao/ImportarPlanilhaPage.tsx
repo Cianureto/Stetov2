@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { api } from "@/api/client";
 import type { Importacao } from "@/api/types";
 import { CampoArquivo } from "@/components/importacao/CampoArquivo";
@@ -53,7 +53,7 @@ export default function ImportarPlanilhaPage() {
     envio.executar(async () => {
       const r = await api.post<Importacao>("/importacoes", { tipo, nomeArquivo: arquivo!.nome, linhas, criarFaltantes });
       setResultado(r);
-      toast[r.falhadas ? "warning" : "success"](`${r.importadas} de ${r.totalLinhas} linhas importadas.`);
+      toast[r.falhadas ? "warning" : "success"](r.falhadas ? "Importação com falhas" : "Importação concluída", { description: `${r.importadas} de ${r.totalLinhas} linhas importadas.${r.falhadas ? " Veja o motivo de cada falha abaixo." : ""}` });
     });
 
   if (resultado) return <div className="pb-10"><ResultadoImportacao importacao={resultado} onOutra={() => { setResultado(null); setArquivo(null); }} /></div>;

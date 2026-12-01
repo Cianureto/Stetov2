@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { api } from "@/api/client";
 import type { EmpresaContabil, StatusAtivo } from "@/api/types";
 import { Button } from "@/components/ui/button";
@@ -32,7 +32,7 @@ export function FormularioEmpresaContabil({ modo, empresa, onFechar, onSalvo }: 
       if (problema) throw new Error(problema);
       const corpo = { cnpj, razaoSocial, nomeFantasia, status };
       const salva = empresa ? await api.patch<EmpresaContabil>(`/empresas-contabeis/${empresa.id}`, corpo) : await api.post<EmpresaContabil>("/empresas-contabeis", corpo);
-      toast.success(empresa ? "Empresa contábil atualizada." : `${salva.razaoSocial} cadastrada.`);
+      toast.success(empresa ? "Empresa contábil atualizada" : "Empresa contábil cadastrada", { description: salva.razaoSocial });
       onSalvo(salva);
     });
   }

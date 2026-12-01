@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { confirmar } from "@/components/ui/confirmar";
 import { useAuth } from "@/context/useAuth";
 import type { AcaoTabela } from "@/lib/acoesTabela";

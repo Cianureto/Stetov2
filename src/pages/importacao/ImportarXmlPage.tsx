@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { api } from "@/api/client";
 import type { Importacao } from "@/api/types";
 import { CampoArquivo } from "@/components/importacao/CampoArquivo";
@@ -56,7 +56,7 @@ export default function ImportarXmlPage() {
       });
       const r = await api.post<Importacao>("/importacoes", { tipo: "registros_financeiros", nomeArquivo: validas.length === 1 ? validas[0].arquivo : `${validas.length} notas fiscais`, linhas, criarFaltantes });
       setResultado(r);
-      toast[r.falhadas ? "warning" : "success"](`${r.importadas} de ${r.totalLinhas} notas importadas.`);
+      toast[r.falhadas ? "warning" : "success"](r.falhadas ? "Importação com falhas" : "Importação concluída", { description: `${r.importadas} de ${r.totalLinhas} notas importadas.${r.falhadas ? " Veja o motivo de cada falha abaixo." : ""}` });
     });
 
   if (resultado) return <div className="pb-10"><ResultadoImportacao importacao={resultado} onOutra={() => { setResultado(null); setLidas([]); }} /></div>;

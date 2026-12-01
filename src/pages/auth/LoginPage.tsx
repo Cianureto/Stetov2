@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from "framer-motion";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { AlertCircle, ArrowLeft, ArrowRight, Lock, Mail } from "lucide-react";
 import { api } from "@/api/client";
 import { useAuth } from "@/context/useAuth";

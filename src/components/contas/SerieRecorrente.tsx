@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { api } from "@/api/client";
 import type { ContaDetalhe } from "@/api/types";
 import { BadgeSituacaoConta } from "@/components/contas/BadgeSituacaoConta";

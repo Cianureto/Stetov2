@@ -571,6 +571,12 @@ h1, h2, h3, h4, .font-titulo {
   :where(.card):hover { transform: none; }
 }
 
+/* Rolagem suave (Lenis) parada enquanto um seletor/janela do Radix está aberto: o lenis.css põe `overflow: clip` no
+   <html>, e junto com o `overflow: hidden` que o Radix põe no <body>, o body vira um contêiner de rolagem próprio — o
+   cabeçalho e a barra lateral (sticky) "descolavam" e subiam com a página. Sem o clip, a trava do Radix funciona como
+   sem Lenis. (Especificidade maior que a regra do lenis.css, qualquer que seja a ordem.) */
+html.lenis.lenis-stopped:not(.lenis-autoToggle) { overflow: visible; }
+
 /* ── Animação de rolagem (RevelarAoRolar): o que está abaixo da dobra espera invisível e, ao chegar na tela,
    sobe 22px e aparece. Usa `translate` (não `transform`), então o hover dos cartões continua funcionando. ── */
 .revelar { opacity: 0; }

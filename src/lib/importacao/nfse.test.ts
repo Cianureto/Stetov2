@@ -60,3 +60,53 @@ describe("lerNfse", () => {
     expect(() => lerNfse("<a><b></a>", "ruim.xml")).toThrow("XML inválido: ruim.xml");
   });
 });
+
+// Padrão nacional (emissor nacional), com dados fictícios.
+const nacional = ({ tpRetIss = "2", tpRetPisCofins = "3", vRetCSLL = "465.00", extraFed = "" } = {}) => `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">
+<infNFSe Id="NFS1"><nNFSe>42</nNFSe>
+<emit><CNPJ>11222333000181</CNPJ><xNome>CLINICA EXEMPLO SERVICOS MEDICOS LTDA</xNome></emit>
+<valores><vBC>10000.00</vBC><pAliqAplic>2.00</pAliqAplic><vISSQN>200.00</vISSQN><vLiq>9185.00</vLiq></valores>
+<IBSCBS><valores><vBC>9700.00</vBC></valores></IBSCBS>
+<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infDPS Id="DPS1"><dCompet>2026-11-20</dCompet>
+<prest><CNPJ>11222333000181</CNPJ></prest>
+<toma><CNPJ>45723174000110</CNPJ><xNome>HOSPITAL FICTICIO LTDA</xNome></toma>
+<serv><cServ><xDescServ>SERVIÇOS MÉDICOS PRESTADOS DRA. ANA PAULA LIMA DADOS BANCÁRIOS BANCO INTER - 077 AGENCIA: 0001 CONTA: 1234567-8 PIX: ana@exemplo.com</xDescServ></cServ></serv>
+<valores><vServPrest><vServ>10000.00</vServ></vServPrest><trib>
+<tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>${tpRetIss}</tpRetISSQN></tribMun>
+<tribFed><piscofins><CST>01</CST><tpRetPisCofins>${tpRetPisCofins}</tpRetPisCofins>${extraFed}</piscofins><vRetIRRF>150.00</vRetIRRF><vRetCSLL>${vRetCSLL}</vRetCSLL></tribFed>
+</trib></valores></infDPS></DPS></infNFSe></NFSe>`;
+
+describe("lerNfse — padrão nacional", () => {
+  it("lê emitente, tomador, valores e o médico da descrição", () => {
+    expect(lerNfse(nacional(), "nota.xml")).toMatchObject({
+      numeroNfs: "42",
+      competencia: "2026-11-01",
+      clienteNome: "HOSPITAL FICTICIO LTDA",
+      clienteDocumento: "45723174000110",
+      empresaContabilNome: "CLINICA EXEMPLO SERVICOS MEDICOS LTDA",
+      empresaContabilCnpj: "11222333000181",
+      prestadorNome: "ANA PAULA LIMA",
+      valorNf: 10000,
+      banco: "INTER - 077",
+      agencia: "0001",
+      conta: "1234567-8",
+      chavePix: "ana@exemplo.com",
+    });
+  });
+
+  it("ISS retido zera; não retido usa a alíquota aplicada", () => {
+    expect(lerNfse(nacional({ tpRetIss: "2" })).aliquotas.iss).toBe(0);
+    expect(lerNfse(nacional({ tpRetIss: "1" })).aliquotas.iss).toBe(2);
+  });
+
+  it("vRetCSLL é o total das contribuições retidas, repartido pelo tpRetPisCofins", () => {
+    expect(lerNfse(nacional()).aliquotas).toEqual({ pis: 0.65, cofins: 3, csll: 1, ir: 1.5, iss: 0 });
+    expect(lerNfse(nacional({ tpRetPisCofins: "4", vRetCSLL: "365.00" })).aliquotas).toMatchObject({ pis: 0.65, cofins: 3, csll: 0 });
+    expect(lerNfse(nacional({ tpRetPisCofins: "8", vRetCSLL: "100.00" })).aliquotas).toMatchObject({ pis: 0, cofins: 0, csll: 1 });
+  });
+
+  it("leiaute antigo: PIS/COFINS com valores próprios e vRetCSLL só a CSLL", () => {
+    const a = lerNfse(nacional({ tpRetPisCofins: "1", vRetCSLL: "100.00", extraFed: "<vPis>65.00</vPis><vCofins>300.00</vCofins>" })).aliquotas;
+    expect(a).toMatchObject({ pis: 0.65, cofins: 3, csll: 1 });
+  });
+});

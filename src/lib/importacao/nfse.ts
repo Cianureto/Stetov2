@@ -1,4 +1,4 @@
-// Leitura de NFSe em XML (Ginfes/ABRASF e variantes), portada do app antigo sem mudar as heurísticas:
+// Leitura de NFSe em XML: padrão nacional (emissor nacional) e Ginfes/ABRASF e variantes, estas portadas do app antigo sem mudar as heurísticas:
 // ignora namespaces, aceita tags alternativas, tira o nome do médico e os dados bancários da discriminação.
 import { formatarDocumento } from "@/lib/format";
 import { somenteDigitos } from "@/lib/mascaras";
@@ -136,6 +136,36 @@ export type NotaXml = {
   chavePix: string;
 };
 
+// ---- Contribuições sociais retidas (PIS/COFINS/CSLL) no padrão nacional ----
+
+export type Contribuicao = "pis" | "cofins" | "csll";
+/** Pesos de cada contribuição na CSRF (PIS 0,65% + COFINS 3% + CSLL 1% = 4,65%), para repartir um total retido. */
+const PESOS_CSRF: Record<Contribuicao, number> = { pis: 0.65, cofins: 3, csll: 1 };
+
+/**
+ * Quais contribuições o código `tpRetPisCofins` do padrão nacional diz que foram retidas (o mesmo número aparece na
+ * DANFSe, ex.: "3 - PIS/COFINS/CSLL Retidos"). Código desconhecido → null.
+ */
+export function contribuicoesRetidas(codigo: string | null | undefined): Contribuicao[] | null {
+  const mapa: Record<string, Contribuicao[]> = {
+    "0": [], "3": ["pis", "cofins", "csll"], "4": ["pis", "cofins"], "5": ["pis"], "6": ["cofins"],
+    "7": ["cofins", "csll"], "8": ["csll"], "9": ["pis", "csll"],
+  };
+  return mapa[(codigo ?? "").trim()] ?? null;
+}
+
+/** Reparte o total retido (em R$) entre as contribuições, na proporção dos pesos da CSRF. */
+export function repartirContribuicoes(total: number, quais: Contribuicao[]): Record<Contribuicao, number> {
+  const r: Record<Contribuicao, number> = { pis: 0, cofins: 0, csll: 0 };
+  if (!total || !quais.length) return r;
+  const soma = quais.reduce((t, k) => t + PESOS_CSRF[k], 0);
+  for (const k of quais) r[k] = (total * PESOS_CSRF[k]) / soma;
+  return r;
+}
+
+/** Total retido parece a CSRF inteira (4,65% da base)? */
+const pareceCsrfCheia = (total: number, base: number) => base > 0 && Math.abs((total / base) * 100 - 4.65) < 0.05;
+
 const PRESTADOR = ["PrestadorServico", "Prestador", "DadosPrestador"];
 const TOMADOR = ["TomadorServico", "Tomador", "DadosTomador"];
 const docDentro = (doc: Document, pais: string[]) => somenteDigitos(textoDentro(doc, pais, ["Cnpj", "Cpf", "CpfCnpj"], somenteDigitos) ?? "");
@@ -143,6 +173,7 @@ const docDentro = (doc: Document, pais: string[]) => somenteDigitos(textoDentro(
 export function lerNfse(xml: string, nomeArquivo = ""): NotaXml {
   const doc = new DOMParser().parseFromString(xml, "application/xml");
   if (doc.getElementsByTagName("parsererror")[0]) throw new Error(`XML inválido: ${nomeArquivo}`);
+  if (doc.getElementsByTagNameNS("*", "infNFSe")[0]) return lerNfseNacional(doc, nomeArquivo);
 
   const discriminacao = textoTag(doc, "Discriminacao", "DiscriminacaoServico", "Descricao", "DescricaoServico", "DescricaoServicos");
   const razaoPrestador = textoDentro(doc, PRESTADOR, ["RazaoSocial"]) ?? textoTag(doc, "RazaoSocialPrestador");
@@ -207,6 +238,82 @@ export function lerNfse(xml: string, nomeArquivo = ""): NotaXml {
     agencia: (dvAgencia ? `${agenciaTag}-${dvAgencia}` : agenciaTag) || doTexto.agencia || "",
     conta: (contaBase ? (dvConta ? `${contaBase}-${dvConta}` : contaBase) : "") || doTexto.conta || "",
     chavePix: textoTag(doc, "ChavePix", "Pix", "ChavePIX", "PIX", "ChavePixPrestador", "ChaveDeContribuinte", "ChavePIXPrestador") || doTexto.chavePix || "",
+  };
+}
+
+// ---- Padrão nacional (emissor nacional / SPED, <NFSe xmlns="http://www.sped.fazenda.gov.br/nfse">) ----
+
+/** Filho direto (pelo nome local, sem namespace) seguindo o caminho. */
+function filho(el: Element | null | undefined, ...caminho: string[]): Element | null {
+  let atual: Element | null = el ?? null;
+  for (const nome of caminho) {
+    if (!atual) return null;
+    const n = nome.toLowerCase();
+    atual = Array.from(atual.children).find((c) => nomeTag(c) === n) ?? null;
+  }
+  return atual;
+}
+const texto = (el: Element | null | undefined, ...caminho: string[]) => filho(el, ...caminho)?.textContent?.trim() ?? "";
+
+function lerNfseNacional(doc: Document, nomeArquivo: string): NotaXml {
+  const inf = doc.getElementsByTagNameNS("*", "infNFSe")[0];
+  const dps = doc.getElementsByTagNameNS("*", "infDPS")[0] ?? null;
+  const emit = filho(inf, "emit");
+  const prest = filho(dps, "prest");
+  const toma = filho(dps, "toma");
+  const docDe = (el: Element | null) => somenteDigitos(texto(el, "CNPJ") || texto(el, "CPF"));
+
+  const docPrestador = docDe(emit) || docDe(prest);
+  const nomePrestador = limparNome(texto(emit, "xNome") || texto(prest, "xNome"));
+  const descricao = texto(dps, "serv", "cServ", "xDescServ");
+
+  const base = monetario(texto(inf, "valores", "vBC")) || monetario(texto(dps, "valores", "vServPrest", "vServ"));
+  const pct = (v: number) => (v && base ? Number(((v / base) * 100).toFixed(4)) : 0);
+
+  // ISS: tpRetISSQN 1 = não retido; 2 = retido pelo tomador; 3 = retido pelo intermediário (retido → 0, como no ABRASF).
+  const trib = filho(dps, "valores", "trib");
+  const issRetido = ["2", "3"].includes(texto(trib, "tribMun", "tpRetISSQN"));
+  const aliquotaIss = monetario(texto(inf, "valores", "pAliqAplic")) || pct(monetario(texto(inf, "valores", "vISSQN")));
+
+  // Federais: vRetCSLL traz o total das contribuições retidas (PIS+COFINS+CSLL) e tpRetPisCofins diz quais são.
+  const fed = filho(trib, "tribFed");
+  const totalContrib = monetario(texto(fed, "vRetCSLL"));
+  const codigo = texto(fed, "piscofins", "tpRetPisCofins");
+  const vPis = monetario(texto(fed, "piscofins", "vPis"));
+  const vCofins = monetario(texto(fed, "piscofins", "vCofins"));
+  let contrib: Record<Contribuicao, number>;
+  const quais = contribuicoesRetidas(codigo);
+  if (quais) contrib = repartirContribuicoes(totalContrib, quais.length ? quais : ["csll"]);
+  else if (codigo === "1" || vPis || vCofins)
+    // Versão antiga do leiaute: 1 = PIS/COFINS retidos (valores próprios); vRetCSLL é só a CSLL.
+    contrib = codigo === "2" ? { pis: 0, cofins: 0, csll: totalContrib } : { pis: vPis, cofins: vCofins, csll: totalContrib };
+  else contrib = repartirContribuicoes(totalContrib, pareceCsrfCheia(totalContrib, base) ? ["pis", "cofins", "csll"] : ["csll"]);
+
+  const doTexto = bancoNoTexto(descricao);
+  return {
+    nomeArquivo,
+    numeroNfs: texto(inf, "nNFSe"),
+    competencia: competencia(texto(dps, "dCompet") || texto(dps, "dhEmi")),
+    clienteNome: texto(toma, "xNome"),
+    clienteDocumento: docDe(toma),
+    prestadorNome:
+      nomeDoMedicoNoTexto(descricao, false) || (docPrestador.length === 11 && !pareceEmpresa(nomePrestador) ? nomePrestador : "") || nomeDoMedicoNoArquivo(nomeArquivo),
+    prestadorCpf: docPrestador.length === 11 ? docPrestador : "",
+    empresaContabilNome: nomePrestador,
+    empresaContabilCnpj: docPrestador.length === 14 ? docPrestador : "",
+    valorNf: base || monetario(texto(inf, "valores", "vLiq")),
+    aliquotas: {
+      pis: pct(contrib.pis),
+      cofins: pct(contrib.cofins),
+      csll: pct(contrib.csll),
+      ir: pct(monetario(texto(fed, "vRetIRRF"))),
+      iss: issRetido ? 0 : aliquotaIss,
+    },
+    situacao: "pendente",
+    banco: doTexto.banco ?? "",
+    agencia: doTexto.agencia ?? "",
+    conta: doTexto.conta ?? "",
+    chavePix: doTexto.chavePix ?? "",
   };
 }
 

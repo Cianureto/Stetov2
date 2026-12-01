@@ -2,15 +2,15 @@
 // todos os municípios: cada valor fica logo abaixo do seu rótulo, na mesma coluna. A extração do texto (pdf.js) fica
 // em `pdf.ts`; aqui só a interpretação, para dar para testar sem PDF.
 import { somenteDigitos } from "@/lib/mascaras";
-import { bancoNoTexto, competencia, limparNome, monetario, nomeDoMedicoNoArquivo, nomeDoMedicoNoTexto, pareceEmpresa, type NotaXml } from "@/lib/importacao/nfse";
+import {
+  bancoNoTexto, competencia, contribuicoesRetidas, limparNome, monetario, nomeDoMedicoNoArquivo, nomeDoMedicoNoTexto, pareceEmpresa,
+  repartirContribuicoes, type Contribuicao, type NotaXml,
+} from "@/lib/importacao/nfse";
 
 /** Pedaço de texto do PDF com a posição (x da esquerda, y de baixo para cima, como no PDF). */
 export type ItemTexto = { texto: string; x: number; y: number };
 
 const normalizar = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim().toUpperCase();
-
-/** Pesos de cada contribuição dentro da CSRF (PIS 0,65% + COFINS 3% + CSLL 1% = 4,65%), para repartir o total retido. */
-const PESOS_CSRF = { pis: 0.65, cofins: 3, csll: 1 } as const;
 
 export function pareceDanfse(itens: ItemTexto[]) {
   const t = itens.map((i) => normalizar(i.texto));
@@ -69,15 +69,14 @@ export function lerDanfse(itens: ItemTexto[], nomeArquivo = ""): NotaXml {
   const issRetido = retencaoIss.includes("RETIDO") && !retencaoIss.includes("NAO");
   const aliquotaIss = monetario(valor("Alíquota Aplicada").replace("%", ""));
 
-  // Contribuições sociais retidas vêm somadas; a descrição diz quais (ex.: "3 - PIS/COFINS/CSLL Retidos").
+  // Contribuições sociais retidas vêm somadas; a descrição começa com o código de quais são (ex.: "3 - PIS/COFINS/CSLL
+  // Retidos", o mesmo tpRetPisCofins do XML). Sem código, vale o que estiver escrito como retido.
   const totalCsrf = monetario(valor("Contribuições Sociais - Retidas"));
-  const quais = normalizar(valor("Descrição Contrib. Sociais - Retidas"));
-  type Contrib = keyof typeof PESOS_CSRF;
-  const todas: Contrib[] = ["pis", "cofins", "csll"];
-  const presentes = todas.filter((k) => quais.includes(k.toUpperCase()));
-  const usar = presentes.length ? presentes : todas;
-  const pesoTotal = usar.reduce((t, k) => t + PESOS_CSRF[k], 0);
-  const parte = (k: Contrib) => (totalCsrf && usar.includes(k) ? pct((totalCsrf * PESOS_CSRF[k]) / pesoTotal) : 0);
+  const descContrib = normalizar(valor("Descrição Contrib. Sociais - Retidas"));
+  const porTexto = (["pis", "cofins", "csll"] as Contribuicao[]).filter((k) => descContrib.split(/RETID/)[0].includes(k.toUpperCase()));
+  const quais = contribuicoesRetidas(descContrib.match(/^(\d)\b/)?.[1]) ?? (porTexto.length ? porTexto : (["pis", "cofins", "csll"] as Contribuicao[]));
+  const contrib = repartirContribuicoes(totalCsrf, quais);
+  const parte = (k: Contribuicao) => pct(contrib[k]);
 
   const situacaoTxt = normalizar(valor("SITUAÇÃO DA NFS-e"));
   const doTexto = bancoNoTexto(descricao);

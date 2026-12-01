@@ -95,3 +95,10 @@ describe("nomeDoMedicoNoArquivo", () => {
     expect(nomeDoMedicoNoArquivo("NFS 01 - HOSPITAL.pdf")).toBe("");
   });
 });
+
+describe("lerDanfse — código das contribuições", () => {
+  it("4 - PIS/COFINS Retidos, CSLL Não Retido: a CSLL fica fora", () => {
+    const a = lerDanfse(danfse({ "Contribuições Sociais - Retidas": "R$ 365,00", "Descrição Contrib. Sociais - Retidas": "4 - PIS/COFINS Retidos, CSLL Não Retido" })).aliquotas;
+    expect(a).toMatchObject({ pis: 0.65, cofins: 3, csll: 0 });
+  });
+});

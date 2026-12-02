@@ -50,7 +50,7 @@ export default function ImportarXmlPage() {
       const linhas = validas.map((l, i) => {
         const n = l.nota!;
         return {
-          __linha: i + 1, clienteNome: n.clienteNome, clienteDocumento: n.clienteDocumento, prestadorNome: n.prestadorNome, prestadorCpf: n.prestadorCpf,
+          __linha: i + 1, clienteNome: n.clienteNome, clienteDocumento: n.clienteDocumento, clienteEmail: n.clienteEmail, clienteTelefone: n.clienteTelefone, clienteEndereco: n.clienteEndereco, prestadorNome: n.prestadorNome, prestadorCpf: n.prestadorCpf,
           empresaContabilNome: n.empresaContabilNome, empresaContabilCnpj: n.empresaContabilCnpj, numeroNfs: n.numeroNfs, competencia: n.competencia,
           valorNf: n.valorNf, situacao: n.situacao, aliquotas: n.aliquotas, banco: n.banco, agencia: n.agencia, conta: n.conta, chavePix: n.chavePix,
         };
@@ -91,7 +91,12 @@ export default function ImportarXmlPage() {
               <li key={`${l.arquivo}-${i}`} className="linha-hover grid gap-1 px-3 py-2 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_8rem_7rem] @2xl:items-center">
                 {l.nota ? (
                   <>
-                    <div className="min-w-0"><div className="truncate font-medium">{l.nota.clienteNome || formatarDocumento(l.nota.clienteDocumento) || "Tomador não identificado"}</div><div className="truncate text-foreground-muted">NFS {l.nota.numeroNfs || "—"} · {l.arquivo}</div></div>
+                    <div className="min-w-0">
+                      <div className="truncate font-medium">{l.nota.clienteNome || formatarDocumento(l.nota.clienteDocumento) || "Tomador não identificado"}</div>
+                      <div className="truncate text-foreground-muted">{[formatarDocumento(l.nota.clienteDocumento), l.nota.clienteTelefone, l.nota.clienteEmail].filter(Boolean).join(" · ") || "Sem documento"}</div>
+                      {l.nota.clienteEndereco && <div className="truncate text-foreground-muted" title={l.nota.clienteEndereco}>{l.nota.clienteEndereco}</div>}
+                      <div className="truncate text-foreground-muted">NFS {l.nota.numeroNfs || "—"} · {l.arquivo}</div>
+                    </div>
                     <div className="min-w-0"><div className="truncate">{l.nota.prestadorNome || "Médico não identificado"}</div><div className="truncate text-foreground-muted">{l.nota.empresaContabilNome || "—"}</div></div>
                     <div className="tabular-nums">{competenciaCurta(l.nota.competencia || null)} · {formatarMoeda(l.nota.valorNf)}</div>
                     <div className={problemas(l.nota).length ? "text-[var(--aviso)]" : "text-[var(--sucesso)]"}>{problemas(l.nota).join(", ") || "ok"}</div>

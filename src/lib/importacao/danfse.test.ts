@@ -23,6 +23,16 @@ function danfse(sobrescrever: Record<string, string> = {}, descricao = ["Plantõ
     { texto: "45.723.174/0001-10", x: 156, y: 626 },
     { texto: "Nome / Nome Empresarial", x: 12, y: 615 },
     { texto: "HOSPITAL FICTICIO LTDA", x: 12, y: 607 },
+    { texto: "Telefone", x: 446, y: 634 },
+    { texto: "(31) 3222-1100", x: 446, y: 626 },
+    { texto: "Município / Sigla UF", x: 301, y: 615 },
+    { texto: "Belo Horizonte / MG", x: 301, y: 607 },
+    { texto: "Código IBGE / CEP", x: 446, y: 615 },
+    { texto: "31.06200 / 30.130-000", x: 446, y: 607 },
+    { texto: "Endereço", x: 12, y: 596 },
+    { texto: "RUA FICTICIA, 200, SALA 5, FUNCIONARIOS", x: 12, y: 588 },
+    { texto: "E-mail", x: 301, y: 596 },
+    { texto: "-", x: 301, y: 588 },
     { texto: "SERVIÇO PRESTADO", x: 12, y: 558 },
     { texto: "Descrição do Serviço", x: 12, y: 528 },
     ...descricao.map((texto, i) => ({ texto, x: 12, y: 520 - i * 8 })),
@@ -57,6 +67,9 @@ describe("lerDanfse", () => {
       agencia: "0001",
       conta: "1234567-8",
       chavePix: "medico@exemplo.com",
+      clienteTelefone: "(31) 3222-1100",
+      clienteEmail: "",
+      clienteEndereco: "RUA FICTICIA, 200, SALA 5, FUNCIONARIOS — Belo Horizonte/MG — CEP 30130-000",
     });
   });
 

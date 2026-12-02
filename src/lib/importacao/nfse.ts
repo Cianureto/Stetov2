@@ -1,7 +1,7 @@
 // Leitura de NFSe em XML: padrão nacional (emissor nacional) e Ginfes/ABRASF e variantes, estas portadas do app antigo sem mudar as heurísticas:
 // ignora namespaces, aceita tags alternativas, tira o nome do médico e os dados bancários da discriminação.
 import { formatarDocumento } from "@/lib/format";
-import { somenteDigitos } from "@/lib/mascaras";
+import { emailValido, formatarCep, formatarTelefone, somenteDigitos } from "@/lib/mascaras";
 
 const nomeTag = (el: Element) => (el.localName || el.tagName || "").toLowerCase();
 
@@ -115,6 +115,74 @@ export function nomeDoMedicoNoArquivo(nomeArquivo: string): string {
   return "";
 }
 
+// ---- Contato e endereço do tomador (cliente) ----
+
+const limpo = (v: string | null | undefined) => {
+  const t = (v ?? "").replace(/\s+/g, " ").trim();
+  return t === "-" ? "" : t;
+};
+
+/** Endereço numa linha: "Rua X, 50, Sala 2 — Bairro — Cidade/UF — CEP 00000-000" (o que faltar fica de fora). */
+export function montarEndereco(p: { logradouro?: string | null; numero?: string | null; complemento?: string | null; bairro?: string | null; municipio?: string | null; uf?: string | null; cep?: string | null }): string {
+  const rua = [p.logradouro, p.numero, p.complemento].map(limpo).filter(Boolean).join(", ");
+  // Município só por nome (o XML às vezes traz só o código do IBGE, que não serve no endereço).
+  const municipio = /^\d+$/.test(limpo(p.municipio)) ? "" : limpo(p.municipio);
+  const cidade = [municipio, limpo(p.uf).toUpperCase()].filter(Boolean).join("/");
+  const cep = somenteDigitos(p.cep ?? "");
+  return [rua, limpo(p.bairro), cidade, cep.length === 8 && !/^0+$/.test(cep) ? `CEP ${formatarCep(cep)}` : ""].filter(Boolean).join(" — ");
+}
+
+/** Telefone formatado quando tem DDD (10 ou 11 dígitos); senão, como veio. */
+export function telefoneDaNota(v: string | null | undefined): string {
+  const t = limpo(v);
+  const d = somenteDigitos(t).replace(/^55(?=\d{10,11}$)/, "");
+  return d.length === 10 || d.length === 11 ? formatarTelefone(d) : t;
+}
+
+/** E-mail em minúsculas; vazio se não parece e-mail. */
+export const emailDaNota = (v: string | null | undefined) => {
+  const t = limpo(v).toLowerCase();
+  return emailValido(t) ? t : "";
+};
+
+/** UF pelo código do IBGE do município (os 2 primeiros dígitos são o estado). */
+const UF_IBGE: Record<string, string> = {
+  "11": "RO", "12": "AC", "13": "AM", "14": "RR", "15": "PA", "16": "AP", "17": "TO", "21": "MA", "22": "PI", "23": "CE", "24": "RN",
+  "25": "PB", "26": "PE", "27": "AL", "28": "SE", "29": "BA", "31": "MG", "32": "ES", "33": "RJ", "35": "SP", "41": "PR", "42": "SC",
+  "43": "RS", "50": "MS", "51": "MT", "52": "GO", "53": "DF",
+};
+export const ufDoIbge = (codigo: string) => UF_IBGE[somenteDigitos(codigo).slice(0, 2)] ?? "";
+
+/** Primeiro descendente "folha" (sem filhos) com um dos nomes — "Endereco" é ao mesmo tempo o grupo e a rua no ABRASF. */
+function folha(el: Element | null | undefined, ...nomes: string[]): string {
+  if (!el) return "";
+  const quero = nomes.map((n) => n.toLowerCase());
+  for (const f of Array.from(el.getElementsByTagName("*"))) {
+    if (f.children.length === 0 && quero.includes(nomeTag(f))) {
+      const t = f.textContent?.trim();
+      if (t) return t;
+    }
+  }
+  return "";
+}
+
+/** Contato e endereço do tomador dentro do elemento dele (ABRASF/Ginfes e padrão nacional usam nomes diferentes). */
+function contatoDoTomador(tomador: Element | null | undefined) {
+  return {
+    clienteEmail: emailDaNota(folha(tomador, "Email", "email", "EmailTomador")),
+    clienteTelefone: telefoneDaNota(folha(tomador, "Telefone", "fone", "TelefoneTomador")),
+    clienteEndereco: montarEndereco({
+      logradouro: folha(tomador, "Endereco", "Logradouro", "xLgr"),
+      numero: folha(tomador, "Numero", "nro"),
+      complemento: folha(tomador, "Complemento", "xCpl"),
+      bairro: folha(tomador, "Bairro", "xBairro"),
+      municipio: folha(tomador, "Municipio", "Cidade", "xMun", "xCidade", "NomeMunicipio"),
+      uf: folha(tomador, "Uf", "UF", "Estado"),
+      cep: folha(tomador, "Cep", "CEP", "cEndPost"),
+    }),
+  };
+}
+
 /** Nota lida de um XML de NFSe ou do PDF da DANFSe (mesmo formato para a importação). */
 export type NotaXml = {
   nomeArquivo: string;
@@ -122,6 +190,10 @@ export type NotaXml = {
   competencia: string;
   clienteNome: string;
   clienteDocumento: string;
+  /** Contato e endereço do tomador, quando a nota traz (vazio se não). */
+  clienteEmail: string;
+  clienteTelefone: string;
+  clienteEndereco: string;
   prestadorNome: string;
   prestadorCpf: string;
   empresaContabilNome: string;
@@ -227,6 +299,7 @@ export function lerNfse(xml: string, nomeArquivo = ""): NotaXml {
     competencia: competencia(textoTag(doc, "Competencia", "DataEmissao", "DataCompetencia")),
     clienteNome: textoDentro(doc, TOMADOR, ["RazaoSocial"]) ?? textoTag(doc, "RazaoSocialTomador", "NomeFantasiaTomador", "NomeTomador") ?? "",
     clienteDocumento: docDentro(doc, TOMADOR) || somenteDigitos(textoTag(doc, "CnpjTomador", "CpfTomador", "DocumentoTomador", "CnpjCpfTomador", "CpfCnpjTomador") ?? ""),
+    ...contatoDoTomador(Array.from(doc.getElementsByTagName("*")).find((el) => TOMADOR.map((t) => t.toLowerCase()).includes(nomeTag(el)))),
     prestadorNome,
     prestadorCpf,
     empresaContabilNome: limparNome(razaoPrestador),
@@ -261,6 +334,28 @@ function lerNfseNacional(doc: Document, nomeArquivo: string): NotaXml {
   const emit = filho(inf, "emit");
   const prest = filho(dps, "prest");
   const toma = filho(dps, "toma");
+
+  // O tomador vem só com o código IBGE do município: a UF sai do código e o nome, da própria nota quando o
+  // código é o mesmo do local de incidência, de prestação ou de emissão (que vêm com nome).
+  function contatoDoTomadorNacional() {
+    const base = contatoDoTomador(toma);
+    const cMun = texto(toma, "end", "endNac", "cMun");
+    if (!cMun || !base.clienteEndereco) return base;
+    const locais: [string, string][] = [
+      [texto(inf, "cLocIncid"), texto(inf, "xLocIncid")],
+      [texto(dps, "serv", "locPrest", "cLocPrestacao"), texto(inf, "xLocPrestacao")],
+      [texto(dps, "cLocEmi"), texto(inf, "xLocEmi")],
+    ];
+    const municipio = locais.find(([c, nome]) => c === cMun && nome)?.[1] ?? "";
+    const end = filho(toma, "end");
+    return {
+      ...base,
+      clienteEndereco: montarEndereco({
+        logradouro: texto(end, "xLgr"), numero: texto(end, "nro"), complemento: texto(end, "xCpl"), bairro: texto(end, "xBairro"),
+        municipio, uf: ufDoIbge(cMun), cep: texto(end, "endNac", "CEP"),
+      }),
+    };
+  }
   const docDe = (el: Element | null) => somenteDigitos(texto(el, "CNPJ") || texto(el, "CPF"));
 
   const docPrestador = docDe(emit) || docDe(prest);
@@ -296,6 +391,7 @@ function lerNfseNacional(doc: Document, nomeArquivo: string): NotaXml {
     competencia: competencia(texto(dps, "dCompet") || texto(dps, "dhEmi")),
     clienteNome: texto(toma, "xNome"),
     clienteDocumento: docDe(toma),
+    ...contatoDoTomadorNacional(),
     prestadorNome:
       nomeDoMedicoNoTexto(descricao, false) || (docPrestador.length === 11 && !pareceEmpresa(nomePrestador) ? nomePrestador : "") || nomeDoMedicoNoArquivo(nomeArquivo),
     prestadorCpf: docPrestador.length === 11 ? docPrestador : "",

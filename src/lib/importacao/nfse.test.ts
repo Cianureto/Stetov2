@@ -22,6 +22,8 @@ const GINFES = `<?xml version="1.0"?>
     <ns4:TomadorServico>
       <ns4:IdentificacaoTomador><ns4:CpfCnpj><ns4:Cnpj>45723174000110</ns4:Cnpj></ns4:CpfCnpj></ns4:IdentificacaoTomador>
       <ns4:RazaoSocial>HOSPITAL SAO LUCAS LTDA</ns4:RazaoSocial>
+      <ns4:Endereco><ns4:Endereco>Rua das Flores</ns4:Endereco><ns4:Numero>100</ns4:Numero><ns4:Complemento>Bloco B</ns4:Complemento><ns4:Bairro>Centro</ns4:Bairro><ns4:CodigoMunicipio>3550308</ns4:CodigoMunicipio><ns4:Uf>SP</ns4:Uf><ns4:Cep>01001000</ns4:Cep></ns4:Endereco>
+      <ns4:Contato><ns4:Telefone>1133334444</ns4:Telefone><ns4:Email>Financeiro@Hospital.Exemplo.com</ns4:Email></ns4:Contato>
     </ns4:TomadorServico>
   </ns4:InfNfse></ns4:Nfse></ns3:CompNfse></ns3:ListaNfse>
 </ns3:ConsultarNfseResposta>`;
@@ -56,6 +58,13 @@ describe("lerNfse", () => {
     expect(n).toMatchObject({ prestadorNome: "MARIA HELENA PRADO", prestadorCpf: "52998224725", empresaContabilCnpj: "", competencia: "2026-11-01", valorNf: 1000, situacao: "cancelado" });
     expect(n.aliquotas.iss).toBe(0);
   });
+  it("contato e endereço do tomador (Ginfes)", () => {
+    expect(lerNfse(GINFES, "nota.xml")).toMatchObject({
+      clienteEndereco: "Rua das Flores, 100, Bloco B — Centro — SP — CEP 01001-000",
+      clienteTelefone: "(11) 3333-4444",
+      clienteEmail: "financeiro@hospital.exemplo.com",
+    });
+  });
   it("XML quebrado dá erro com o nome do arquivo", () => {
     expect(() => lerNfse("<a><b></a>", "ruim.xml")).toThrow("XML inválido: ruim.xml");
   });
@@ -63,13 +72,13 @@ describe("lerNfse", () => {
 
 // Padrão nacional (emissor nacional), com dados fictícios.
 const nacional = ({ tpRetIss = "2", tpRetPisCofins = "3", vRetCSLL = "465.00", extraFed = "" } = {}) => `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">
-<infNFSe Id="NFS1"><nNFSe>42</nNFSe>
+<infNFSe Id="NFS1"><xLocPrestacao>Recife</xLocPrestacao><nNFSe>42</nNFSe><cLocIncid>2611606</cLocIncid><xLocIncid>Recife</xLocIncid>
 <emit><CNPJ>11222333000181</CNPJ><xNome>CLINICA EXEMPLO SERVICOS MEDICOS LTDA</xNome></emit>
 <valores><vBC>10000.00</vBC><pAliqAplic>2.00</pAliqAplic><vISSQN>200.00</vISSQN><vLiq>9185.00</vLiq></valores>
 <IBSCBS><valores><vBC>9700.00</vBC></valores></IBSCBS>
 <DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infDPS Id="DPS1"><dCompet>2026-11-20</dCompet>
 <prest><CNPJ>11222333000181</CNPJ></prest>
-<toma><CNPJ>45723174000110</CNPJ><xNome>HOSPITAL FICTICIO LTDA</xNome></toma>
+<toma><CNPJ>45723174000110</CNPJ><xNome>HOSPITAL FICTICIO LTDA</xNome><end><endNac><cMun>2611606</cMun><CEP>50000000</CEP></endNac><xLgr>AV EXEMPLO</xLgr><nro>10</nro><xCpl>SALA 3</xCpl><xBairro>BOA VISTA</xBairro></end><fone>81999998888</fone><email>contato@hospital.exemplo</email></toma>
 <serv><cServ><xDescServ>SERVIÇOS MÉDICOS PRESTADOS DRA. ANA PAULA LIMA DADOS BANCÁRIOS BANCO INTER - 077 AGENCIA: 0001 CONTA: 1234567-8 PIX: ana@exemplo.com</xDescServ></cServ></serv>
 <valores><vServPrest><vServ>10000.00</vServ></vServPrest><trib>
 <tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>${tpRetIss}</tpRetISSQN></tribMun>
@@ -91,6 +100,9 @@ describe("lerNfse — padrão nacional", () => {
       agencia: "0001",
       conta: "1234567-8",
       chavePix: "ana@exemplo.com",
+      clienteEndereco: "AV EXEMPLO, 10, SALA 3 — BOA VISTA — Recife/PE — CEP 50000-000",
+      clienteTelefone: "(81) 99999-8888",
+      clienteEmail: "contato@hospital.exemplo",
     });
   });
 

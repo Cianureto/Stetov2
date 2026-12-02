@@ -16,6 +16,9 @@ export const CAMPOS: Record<TipoImportacao, CampoImportacao[]> = {
   registros_financeiros: [
     { chave: "clienteNome", rotulo: "Cliente (nome)", obrigatorio: true, apelidos: ["cliente", "tomador", "hospital", "razao social tomador"] },
     { chave: "clienteDocumento", rotulo: "Cliente (CNPJ/CPF)", apelidos: ["cnpj cliente", "cnpj tomador", "documento cliente"] },
+    { chave: "clienteEmail", rotulo: "Cliente (e-mail)", apelidos: ["email cliente", "email tomador"] },
+    { chave: "clienteTelefone", rotulo: "Cliente (telefone)", apelidos: ["telefone cliente", "telefone tomador", "fone tomador"] },
+    { chave: "clienteEndereco", rotulo: "Cliente (endereço)", apelidos: ["endereco cliente", "endereco tomador"] },
     { chave: "prestadorNome", rotulo: "Prestador (nome)", obrigatorio: true, apelidos: ["prestador", "medico", "profissional"] },
     { chave: "prestadorCpf", rotulo: "Prestador (CPF)", apelidos: ["cpf", "cpf prestador", "cpf medico"] },
     { chave: "empresaContabilNome", rotulo: "Empresa contábil (nome)", obrigatorio: true, apelidos: ["empresa", "empresa contabil", "emitente"] },

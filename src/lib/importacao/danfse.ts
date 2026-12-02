@@ -3,7 +3,7 @@
 // em `pdf.ts`; aqui só a interpretação, para dar para testar sem PDF.
 import { somenteDigitos } from "@/lib/mascaras";
 import {
-  bancoNoTexto, competencia, contribuicoesRetidas, limparNome, monetario, nomeDoMedicoNoArquivo, nomeDoMedicoNoTexto, pareceEmpresa,
+  bancoNoTexto, competencia, contribuicoesRetidas, emailDaNota, limparNome, monetario, montarEndereco, telefoneDaNota, nomeDoMedicoNoArquivo, nomeDoMedicoNoTexto, pareceEmpresa,
   repartirContribuicoes, type Contribuicao, type NotaXml,
 } from "@/lib/importacao/nfse";
 
@@ -48,6 +48,10 @@ export function lerDanfse(itens: ItemTexto[], nomeArquivo = ""): NotaXml {
   const nomePrestador = limparNome(valor("Nome / Nome Empresarial", [yPrestador, yTomador]));
   const docTomador = somenteDigitos(valor("CNPJ / CPF / NIF", [yTomador, yServico]));
   const nomeTomador = valor("Nome / Nome Empresarial", [yTomador, yServico]);
+  // Contato do tomador: "Município / Sigla UF" = "Barueri / SP"; "Código IBGE / CEP" = "35.05708 / 06.404-301".
+  const secaoTomador: [number | undefined, number | undefined] = [yTomador, yServico];
+  const [municipioTomador, ufTomador] = valor("Município / Sigla UF", secaoTomador).split("/").map((t) => t.trim());
+  const cepTomador = valor("Código IBGE / CEP", secaoTomador).split("/")[1] ?? "";
 
   // Descrição do serviço: as linhas entre o rótulo e a tributação municipal (pode quebrar em várias).
   const descricao =
@@ -89,6 +93,9 @@ export function lerDanfse(itens: ItemTexto[], nomeArquivo = ""): NotaXml {
     competencia: competencia(valor("COMPETÊNCIA DA NFS-e")),
     clienteNome: nomeTomador,
     clienteDocumento: docTomador,
+    clienteEmail: emailDaNota(valor("E-mail", secaoTomador)),
+    clienteTelefone: telefoneDaNota(valor("Telefone", secaoTomador)),
+    clienteEndereco: montarEndereco({ logradouro: valor("Endereço", secaoTomador), municipio: municipioTomador, uf: ufTomador, cep: cepTomador }),
     prestadorNome,
     prestadorCpf: docPrestador.length === 11 ? docPrestador : "",
     empresaContabilNome: nomePrestador,

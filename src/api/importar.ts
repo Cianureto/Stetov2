@@ -72,7 +72,7 @@ async function cadastros(tipo: Exclude<TipoImportacao, "registros_financeiros">,
   await inserirEmLotes(tipo, validas, r);
 }
 
-type ClienteIdx = { id: string; razao_social: string; documento: string; tipo_pessoa: "PJ" | "PF"; aliquota_pis: number; aliquota_cofins: number; aliquota_csll: number; aliquota_ir: number; aliquota_iss: number };
+type ClienteIdx = { id: string; razao_social: string; documento: string; tipo_pessoa: "PJ" | "PF"; email: string | null; telefone: string | null; endereco: string | null; aliquota_pis: number; aliquota_cofins: number; aliquota_csll: number; aliquota_ir: number; aliquota_iss: number };
 type PrestadorIdx = { id: string; nome_completo: string; cpf: string; desconto_padrao_percent: number; banco: string | null; agencia: string | null; conta: string | null; tipo_conta: "corrente" | "poupanca" | null; chave_pix: string | null };
 type EmpresaIdx = { id: string; razao_social: string; nome_fantasia: string | null; cnpj: string };
 
@@ -89,7 +89,7 @@ function indice<T extends { id: string }>(itens: T[], doc: (t: T) => string, nom
 
 async function registros(linhas: Linha[], importacaoId: string, criarFaltantes: boolean, r: Resultado) {
   const [cl, pr, em] = await Promise.all([
-    todasAsLinhas(() => supabase.from("clientes").select("id, razao_social, documento, tipo_pessoa, aliquota_pis, aliquota_cofins, aliquota_csll, aliquota_ir, aliquota_iss").order("id")),
+    todasAsLinhas(() => supabase.from("clientes").select("id, razao_social, documento, tipo_pessoa, email, telefone, endereco, aliquota_pis, aliquota_cofins, aliquota_csll, aliquota_ir, aliquota_iss").order("id")),
     todasAsLinhas(() => supabase.from("prestadores").select("id, nome_completo, cpf, desconto_padrao_percent, banco, agencia, conta, tipo_conta, chave_pix").order("id")),
     todasAsLinhas(() => supabase.from("empresas_contabeis").select("id, razao_social, nome_fantasia, cnpj").order("id")),
   ]);
@@ -113,6 +113,16 @@ async function registros(linhas: Linha[], importacaoId: string, criarFaltantes: 
     return novo as T;
   }
 
+  /** Cliente que já existe: preenche só o que está vazio (e-mail, telefone, endereço) com o que a nota trouxe. */
+  async function completarCliente(c: ClienteIdx, contato: { email: string | null; telefone: string | null; endereco: string | null }) {
+    const faltando: Partial<Record<"email" | "telefone" | "endereco", string>> = {};
+    for (const k of ["email", "telefone", "endereco"] as const) if (contato[k] && !c[k]) faltando[k] = contato[k]!;
+    if (!Object.keys(faltando).length) return;
+    const { error } = await supabase.from("clientes").update(faltando).eq("id", c.id);
+    if (error) return; // completar é bônus: não derruba a nota
+    Object.assign(c, faltando);
+  }
+
   const validas: { n: number; dados: Record<string, unknown> }[] = [];
   for (const [i, l] of linhas.entries()) {
     const n = typeof l.__linha === "number" ? l.__linha : i + 2;
@@ -123,9 +133,14 @@ async function registros(linhas: Linha[], importacaoId: string, criarFaltantes: 
       if (valorNf <= 0) throw new Error("Valor da NF ausente.");
 
       const docC = documento(l.clienteDocumento), nomeC = texto(l.clienteNome);
+      const contatoC = { email: nulo(l.clienteEmail), telefone: nulo(l.clienteTelefone), endereco: nulo(l.clienteEndereco) };
       let cliente = clientes.achar(docC, nomeC) as ClienteIdx | null;
+      if (cliente) await completarCliente(cliente, contatoC);
       if (!cliente && criarFaltantes && nomeC) {
-        cliente = await criar<ClienteIdx>("clientes", { razao_social: nomeC, documento: docC || "00000000000000", tipo_pessoa: docC.length === 11 ? "PF" : "PJ", status: "provisorio", origem_importacao: "importacao" }, "id, razao_social, documento, tipo_pessoa, aliquota_pis, aliquota_cofins, aliquota_csll, aliquota_ir, aliquota_iss");
+        // Cliente novo com o que a nota traz: contato, endereço e as alíquotas retidas (viram o padrão dele).
+        const daNota = l.aliquotas as Aliquotas | undefined;
+        const aliquotasC = daNota ? { aliquota_pis: daNota.pis, aliquota_cofins: daNota.cofins, aliquota_csll: daNota.csll, aliquota_ir: daNota.ir, aliquota_iss: daNota.iss } : {};
+        cliente = await criar<ClienteIdx>("clientes", { razao_social: nomeC, documento: docC || "00000000000000", tipo_pessoa: docC.length === 11 ? "PF" : "PJ", status: "provisorio", origem_importacao: "importacao", ...contatoC, ...aliquotasC }, "id, razao_social, documento, tipo_pessoa, email, telefone, endereco, aliquota_pis, aliquota_cofins, aliquota_csll, aliquota_ir, aliquota_iss");
         if (docC) clientes.porDoc.set(docC, cliente);
         clientes.porNome.set(nomeChave(nomeC), cliente);
       }

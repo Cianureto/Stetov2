@@ -50,17 +50,24 @@ Deno.serve(async (req) => {
   async function criarConta(email: string, nome: string, papel: "admin" | "usuario", empresaId: string) {
     const senha = senhaTemporaria();
     const emailNormal = email.trim().toLowerCase();
-    // Já existe conta com o e-mail? Se tem perfil, é 409; se não, vincula e redefine a senha.
+    // Já existe conta com o e-mail? Se tem perfil, é 409.
     const { data: existente } = await admin.from("perfis").select("id").eq("email", emailNormal).maybeSingle();
     if (existente) return { erro: erro(409, "Já existe um usuário com este e-mail.") };
     const criado = await admin.auth.admin.createUser({ email: emailNormal, password: senha, email_confirm: true, user_metadata: { nome } });
     let id = criado.data.user?.id;
     if (!id) {
+      // O login já existe sem perfil. Só reaproveita se ninguém nunca entrou com ele: quem criou esse login
+      // (ex.: cadastro público) poderia ter uma sessão aberta e herdaria a empresa e o papel da conta nova.
       const lista = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
       const achado = lista.data.users.find((u) => u.email?.toLowerCase() === emailNormal);
       if (!achado) return { erro: erro(400, criado.error?.message ?? "Não foi possível criar a conta.") };
+      // Confere o perfil pelo id ANTES de mexer na senha (o e-mail do login pode ter mudado depois que o perfil foi criado).
+      const { data: comPerfil } = await admin.from("perfis").select("id").eq("id", achado.id).maybeSingle();
+      if (comPerfil) return { erro: erro(409, "Já existe um usuário com este e-mail.") };
+      if (achado.last_sign_in_at) return { erro: erro(409, "Já existe um login com este e-mail que não foi criado aqui. Fale com o suporte da Steto.") };
       id = achado.id;
-      await admin.auth.admin.updateUserById(id, { password: senha });
+      const r = await admin.auth.admin.updateUserById(id, { password: senha, email_confirm: true });
+      if (r.error) return { erro: erro(400, "Não foi possível criar a conta.") };
     }
     const { error } = await admin.from("perfis").insert({ id, email: emailNormal, nome: nome.trim(), papel, empresa_id: empresaId, trocar_senha: true });
     if (error) return { erro: erro(400, "Não foi possível criar o perfil do usuário.") };

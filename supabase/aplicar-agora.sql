@@ -17,7 +17,7 @@ begin
   values (
     coalesce((v_linha ->> 'empresa_id')::uuid, case when tg_table_name = 'empresas' then (v_linha ->> 'id')::uuid end),
     auth.uid(),
-    (select email from auth.users where id = auth.uid()),
+    coalesce((select p.email::text from public.perfis p where p.id = auth.uid()), (select u.email from auth.users u where u.id = auth.uid())),
     tg_table_name,
     coalesce(v_linha ->> 'id', concat_ws(':', v_linha ->> 'prestador_id', v_linha ->> 'cliente_id', v_linha ->> 'empresa_contabil_id')),
     case tg_op when 'INSERT' then 'criou' when 'UPDATE' then 'alterou' else 'excluiu' end,

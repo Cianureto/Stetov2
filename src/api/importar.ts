@@ -12,6 +12,17 @@ export type Resultado = { importadas: number; falhadas: number; novosCadastros: 
 const LOTE = 200;
 const nulo = (v: unknown) => texto(v) || null;
 
+/** Empresa de quem está importando. O administrador da Steto enxerga todas as empresas pelo RLS,
+ *  então as buscas de cadastros precisam ser filtradas por empresa: senão um cadastro de outra
+ *  empresa (com outro PIX/banco) poderia ser usado num registro da Steto. */
+async function minhaEmpresaId(): Promise<string> {
+  const { data: sessao } = await supabase.auth.getUser();
+  if (!sessao.user) throw new Error("Sua sessão terminou. Entre de novo para continuar.");
+  const { data, error } = await supabase.from("perfis").select("empresa_id").eq("id", sessao.user.id).single();
+  if (error) throw error;
+  return data.empresa_id as string;
+}
+
 async function inserirEmLotes(tabela: "clientes" | "prestadores" | "empresas_contabeis" | "registros_financeiros", linhas: { n: number; dados: Record<string, unknown> }[], r: Resultado) {
   for (let i = 0; i < linhas.length; i += LOTE) {
     const lote = linhas.slice(i, i + LOTE);
@@ -33,7 +44,8 @@ async function inserirEmLotes(tabela: "clientes" | "prestadores" | "empresas_con
 
 async function cadastros(tipo: Exclude<TipoImportacao, "registros_financeiros">, linhas: Linha[], importacaoId: string, r: Resultado) {
   const colunaDoc = tipo === "clientes" ? "documento" : tipo === "prestadores" ? "cpf" : "cnpj";
-  const existentes = new Set((await todasAsLinhas(() => supabase.from(tipo).select(colunaDoc).order("id"))).map((x) => (x as unknown as Record<string, string>)[colunaDoc]));
+  const empresaId = await minhaEmpresaId();
+  const existentes = new Set((await todasAsLinhas(() => supabase.from(tipo).select(colunaDoc).eq("empresa_id", empresaId).order("id"))).map((x) => (x as unknown as Record<string, string>)[colunaDoc]));
   const validas: { n: number; dados: Record<string, unknown> }[] = [];
   linhas.forEach((l, i) => {
     const n = i + 2; // linha 1 é o cabeçalho
@@ -88,10 +100,11 @@ function indice<T extends { id: string }>(itens: T[], doc: (t: T) => string, nom
 }
 
 async function registros(linhas: Linha[], importacaoId: string, criarFaltantes: boolean, r: Resultado) {
+  const empresaId = await minhaEmpresaId();
   const [cl, pr, em] = await Promise.all([
-    todasAsLinhas(() => supabase.from("clientes").select("id, razao_social, documento, tipo_pessoa, email, telefone, endereco, aliquota_pis, aliquota_cofins, aliquota_csll, aliquota_ir, aliquota_iss").order("id")),
-    todasAsLinhas(() => supabase.from("prestadores").select("id, nome_completo, cpf, desconto_padrao_percent, banco, agencia, conta, tipo_conta, chave_pix").order("id")),
-    todasAsLinhas(() => supabase.from("empresas_contabeis").select("id, razao_social, nome_fantasia, cnpj").order("id")),
+    todasAsLinhas(() => supabase.from("clientes").select("id, razao_social, documento, tipo_pessoa, email, telefone, endereco, aliquota_pis, aliquota_cofins, aliquota_csll, aliquota_ir, aliquota_iss").eq("empresa_id", empresaId).order("id")),
+    todasAsLinhas(() => supabase.from("prestadores").select("id, nome_completo, cpf, desconto_padrao_percent, banco, agencia, conta, tipo_conta, chave_pix").eq("empresa_id", empresaId).order("id")),
+    todasAsLinhas(() => supabase.from("empresas_contabeis").select("id, razao_social, nome_fantasia, cnpj").eq("empresa_id", empresaId).order("id")),
   ]);
   const clientes = indice(cl as ClienteIdx[], (c) => c.documento, (c) => [c.razao_social]);
   const prestadores = indice(pr as PrestadorIdx[], (p) => p.cpf, (p) => [p.nome_completo]);
@@ -101,7 +114,7 @@ async function registros(linhas: Linha[], importacaoId: string, criarFaltantes: 
   const numeros = [...new Set(linhas.map((l) => texto(l.numeroNfs)).filter(Boolean))];
   const jaLancadas = new Set<string>();
   for (let i = 0; i < numeros.length; i += LOTE) {
-    const { data: rs, error } = await supabase.from("registros_financeiros").select("numero_nfs, cliente_id").in("numero_nfs", numeros.slice(i, i + LOTE));
+    const { data: rs, error } = await supabase.from("registros_financeiros").select("numero_nfs, cliente_id").eq("empresa_id", empresaId).in("numero_nfs", numeros.slice(i, i + LOTE));
     if (error) throw error;
     for (const x of rs) jaLancadas.add(`${x.cliente_id}|${x.numero_nfs}`);
   }

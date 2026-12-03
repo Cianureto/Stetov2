@@ -4,8 +4,10 @@ export function gerarCsv(linhas: Record<string, string | number | null | undefin
   const colunas = Object.keys(linhas[0]);
   const celula = (v: string | number | null | undefined) => {
     if (v == null) return "";
-    const texto = typeof v === "number" ? v.toLocaleString("pt-BR", { maximumFractionDigits: 2, useGrouping: false }) : v;
-    return /[";\n]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
+    let texto = typeof v === "number" ? v.toLocaleString("pt-BR", { maximumFractionDigits: 2, useGrouping: false }) : v;
+    // Texto que começa com = + - @ (ou tab/CR) o Excel lê como fórmula: o apóstrofo neutraliza.
+    if (typeof v === "string" && /^[=+\-@\t\r]/.test(texto)) texto = `'${texto}`;
+    return /[";\r\n]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
   };
   return [colunas.join(";"), ...linhas.map((l) => colunas.map((c) => celula(l[c])).join(";"))].join("\r\n");
 }

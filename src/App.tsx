@@ -31,6 +31,11 @@ import EmpresaContabilPage from "@/pages/empresas-contabeis/EmpresaContabilPage"
 import EmpresaContabilFormPage from "@/pages/empresas-contabeis/formularios/EmpresaContabilFormPage";
 import PrestadoresPage from "@/pages/prestadores/PrestadoresPage";
 import PrestadorPage from "@/pages/prestadores/formularios/PrestadorPage";
+import NotasFiscaisPage from "@/pages/notas-fiscais/NotasFiscaisPage";
+import NotaFiscalPage from "@/pages/notas-fiscais/NotaFiscalPage";
+import ImportarNotasFiscaisPage from "@/pages/notas-fiscais/ImportarNotasFiscaisPage";
+import EmitentesPage from "@/pages/notas-fiscais/EmitentesPage";
+import EmitentePage from "@/pages/notas-fiscais/EmitentePage";
 // Referência do design system: só em desenvolvimento (npm run dev). No build de produção a condição é falsa,
 // então a página nem entra no pacote publicado.
 const DesignSystemPage = import.meta.env.DEV ? lazy(() => import("@/pages/design-system/DesignSystemPage")) : null;
@@ -64,6 +69,13 @@ export default function App() {
               <Route path="/contas/:id" element={<ComPermissao permissao="contas.gerenciar"><ContaPage /></ComPermissao>} />
               <Route path="/pendencias" element={<ComPermissao permissao="clientes.gerenciar"><PendenciasPage /></ComPermissao>} />
 
+              <Route path="/notas-fiscais" element={<ComPermissao permissao="notas_fiscais.emitir"><NotasFiscaisPage /></ComPermissao>} />
+              <Route path="/notas-fiscais/nova" element={<ComPermissao permissao="notas_fiscais.emitir"><NotaFiscalPage /></ComPermissao>} />
+              <Route path="/notas-fiscais/planilha" element={<ComPermissao permissao="notas_fiscais.emitir"><ImportarNotasFiscaisPage /></ComPermissao>} />
+              <Route path="/notas-fiscais/clinicas" element={<ComPermissao permissao="notas_fiscais.configurar"><EmitentesPage /></ComPermissao>} />
+              <Route path="/notas-fiscais/clinicas/nova" element={<ComPermissao permissao="notas_fiscais.configurar"><EmitentePage /></ComPermissao>} />
+              <Route path="/notas-fiscais/clinicas/:id" element={<ComPermissao permissao="notas_fiscais.configurar"><EmitentePage /></ComPermissao>} />
+              <Route path="/notas-fiscais/:id" element={<ComPermissao permissao="notas_fiscais.emitir"><NotaFiscalPage /></ComPermissao>} />
               <Route path="/clientes" element={<ComPermissao permissao="clientes.gerenciar"><ClientesPage /></ComPermissao>} />
               <Route path="/clientes/novo" element={<ComPermissao permissao="clientes.gerenciar"><ClientePage /></ComPermissao>} />
               <Route path="/clientes/:id" element={<ComPermissao permissao="clientes.gerenciar"><ClientePage /></ComPermissao>} />

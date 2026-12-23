@@ -256,3 +256,80 @@ export type Importacao = {
   criadoEm: string;
 };
 export type ListaImportacoes = { importacoes: Importacao[]; meta: MetaLista };
+
+// ── Notas fiscais (NFS-e Nacional) ──────────────────────────────────────
+export type AmbienteNfse = "homologacao" | "producao";
+
+export type EmitenteNfse = {
+  id: string;
+  cnpj: string;
+  razaoSocial: string;
+  nomeFantasia: string | null;
+  inscricaoMunicipal: string | null;
+  email: string | null;
+  telefone: string | null;
+  cep: string | null;
+  logradouro: string | null;
+  numero: string | null;
+  complemento: string | null;
+  bairro: string | null;
+  codigoMunicipio: string;
+  municipio: string;
+  uf: string;
+  opSimples: 1 | 2 | 3;
+  regimeApuracaoSn: number | null;
+  regimeEspecial: number;
+  codigoTributacaoNacional: string;
+  codigoTributacaoMunicipal: string | null;
+  codigoNbs: string | null;
+  aliquotaSimples: number | null;
+  descricaoModelo: string;
+  medicoPadrao: string | null;
+  crmPadrao: string | null;
+  ambiente: AmbienteNfse;
+  serieDps: number;
+  certificado: { titular: string | null; validade: string | null; enviadoEm: string | null } | null;
+  status: "ativo" | "inativo";
+};
+
+export type TomadorNfse = {
+  id: string;
+  documento: string;
+  nome: string;
+  email: string | null;
+  cep: string | null;
+  logradouro: string | null;
+  numero: string | null;
+  complemento: string | null;
+  bairro: string | null;
+  codigoMunicipio: string | null;
+  municipio: string | null;
+  uf: string | null;
+};
+
+export type ErroPortalNfse = { codigo: string | null; descricao: string | null; complemento: string | null };
+
+export type NotaNfse = {
+  id: string;
+  emitenteId: string;
+  emitente: { razaoSocial: string; nomeFantasia: string | null; cnpj: string } | null;
+  tomador: Omit<TomadorNfse, "id"> & { id: string | null };
+  dataServico: string;
+  competencia: string;
+  valor: number;
+  descricao: string;
+  observacao: string | null;
+  origem: "manual" | "whatsapp" | "planilha";
+  status: "rascunho" | "pronta" | "enviando" | "emitida" | "recusada" | "cancelada";
+  ambiente: AmbienteNfse | null;
+  numeroDps: number | null;
+  chaveAcesso: string | null;
+  numeroNfse: string | null;
+  emitidaEm: string | null;
+  erros: ErroPortalNfse[] | null;
+  criadoEm: string;
+};
+
+export type ListaNotasNfse = { notas: NotaNfse[]; meta: MetaLista };
+export type ResumoNotasNfse = { total: number; rascunho: number; pronta: number; emitida: number; recusada: number; enviando: number; valorEmitidoMes: number };
+export type ResultadoEmissaoNfse = { resultados: { id: string; status: string; numero?: string | null; mensagem?: string }[] };

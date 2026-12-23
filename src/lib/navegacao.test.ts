@@ -11,7 +11,7 @@ const hrefs = (secoes: ReturnType<typeof secoesVisiveis>) => secoes.flatMap((s) 
 describe("secoesVisiveis", () => {
   it("administrador da Steto vê tudo, inclusive Empresas", () => {
     const secoes = secoesVisiveis(adminSteto);
-    expect(secoes.map((s) => s.chave)).toEqual(["acompanhamento", "financeiro", "cadastros", "administracao", "conta"]);
+    expect(secoes.map((s) => s.chave)).toEqual(["acompanhamento", "financeiro", "notas_fiscais", "cadastros", "administracao", "conta"]);
     expect(hrefs(secoes)).toContain("/empresas");
   });
   it("administrador de outra empresa não vê Empresas", () => {

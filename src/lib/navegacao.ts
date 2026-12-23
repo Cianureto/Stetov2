@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import {
-  BarChart3, Building, Building2, ClipboardList, FilePlus2, FileUp, Hospital, KeyRound, LayoutDashboard, Receipt, ShieldCheck, UserPlus, UserRound, Wallet,
+  BarChart3, BadgeCheck, Building, Building2, ClipboardList, FilePlus2, FileText, FileUp, Hospital, KeyRound, LayoutDashboard, Receipt, ShieldCheck, UserPlus, UserRound, Wallet,
 } from "lucide-react";
 import { filtrarOpcoes } from "@/lib/busca";
 import { pode, type PermissaoQualquer } from "@/lib/permissoes";
@@ -48,6 +48,14 @@ export const SECOES: SecaoMenu[] = [
     ],
   },
   {
+    chave: "notas_fiscais",
+    titulo: "Notas fiscais",
+    itens: [
+      { href: "/notas-fiscais", label: "Notas fiscais (NFS-e)", Icone: FileText, permissao: "notas_fiscais.emitir" },
+      { href: "/notas-fiscais/clinicas", label: "Clínicas emitentes", Icone: BadgeCheck, permissao: "notas_fiscais.configurar" },
+    ],
+  },
+  {
     chave: "cadastros",
     titulo: "Cadastros",
     itens: [
@@ -76,6 +84,7 @@ export const SECOES: SecaoMenu[] = [
 /** Botão central "+" do celular e topo da barra lateral. Com mais de uma, o botão abre um menu. */
 export const ACOES: AcaoRapida[] = [
   { href: "/registros/novo", label: "Novo registro", descricao: "Nota emitida e repasse ao prestador", Icone: FilePlus2, permissao: "registros.gerenciar" },
+  { href: "/notas-fiscais/nova", label: "Nova nota fiscal", descricao: "Pedido do WhatsApp ou digitado", Icone: FileText, permissao: "notas_fiscais.emitir" },
   { href: "/contas/nova", label: "Nova conta", descricao: "Conta a pagar ou a receber", Icone: Wallet, permissao: "contas.gerenciar" },
   { href: "/clientes/novo", label: "Novo cliente", descricao: "Hospital ou clínica", Icone: Hospital, permissao: "clientes.gerenciar" },
   { href: "/prestadores/novo", label: "Novo prestador", descricao: "Médico que recebe repasses", Icone: UserPlus, permissao: "prestadores.gerenciar" },

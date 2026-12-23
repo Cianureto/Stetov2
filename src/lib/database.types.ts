@@ -386,6 +386,378 @@ export type Database = {
           },
         ]
       }
+      nfse_documentos: {
+        Row: {
+          empresa_id: string
+          nota_id: string
+          updated_at: string
+          xml_dps: string | null
+          xml_nfse: string | null
+        }
+        Insert: {
+          empresa_id: string
+          nota_id: string
+          updated_at?: string
+          xml_dps?: string | null
+          xml_nfse?: string | null
+        }
+        Update: {
+          empresa_id?: string
+          nota_id?: string
+          updated_at?: string
+          xml_dps?: string | null
+          xml_nfse?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "nfse_documentos_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "nfse_documentos_nota_id_fkey"
+            columns: ["nota_id"]
+            isOneToOne: true
+            referencedRelation: "nfse_notas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      nfse_emitentes: {
+        Row: {
+          aliquota_simples: number | null
+          ambiente: string
+          bairro: string | null
+          cep: string | null
+          certificado_enviado_em: string | null
+          certificado_secret_id: string | null
+          certificado_titular: string | null
+          certificado_validade: string | null
+          cnpj: string
+          codigo_municipio: string
+          codigo_nbs: string | null
+          codigo_tributacao_municipal: string | null
+          codigo_tributacao_nacional: string
+          complemento: string | null
+          created_at: string
+          crm_padrao: string | null
+          descricao_modelo: string
+          email: string | null
+          empresa_id: string
+          id: string
+          inscricao_municipal: string | null
+          logradouro: string | null
+          medico_padrao: string | null
+          municipio: string
+          nome_fantasia: string | null
+          numero: string | null
+          op_simples: number
+          proximo_dps_homologacao: number
+          proximo_dps_producao: number
+          razao_social: string
+          regime_apuracao_sn: number | null
+          regime_especial: number
+          serie_dps: number
+          status: string
+          telefone: string | null
+          uf: string
+          updated_at: string
+        }
+        Insert: {
+          aliquota_simples?: number | null
+          ambiente?: string
+          bairro?: string | null
+          cep?: string | null
+          certificado_enviado_em?: string | null
+          certificado_secret_id?: string | null
+          certificado_titular?: string | null
+          certificado_validade?: string | null
+          cnpj: string
+          codigo_municipio: string
+          codigo_nbs?: string | null
+          codigo_tributacao_municipal?: string | null
+          codigo_tributacao_nacional: string
+          complemento?: string | null
+          created_at?: string
+          crm_padrao?: string | null
+          descricao_modelo?: string
+          email?: string | null
+          empresa_id?: string
+          id?: string
+          inscricao_municipal?: string | null
+          logradouro?: string | null
+          medico_padrao?: string | null
+          municipio: string
+          nome_fantasia?: string | null
+          numero?: string | null
+          op_simples: number
+          proximo_dps_homologacao?: number
+          proximo_dps_producao?: number
+          razao_social: string
+          regime_apuracao_sn?: number | null
+          regime_especial?: number
+          serie_dps?: number
+          status?: string
+          telefone?: string | null
+          uf: string
+          updated_at?: string
+        }
+        Update: {
+          aliquota_simples?: number | null
+          ambiente?: string
+          bairro?: string | null
+          cep?: string | null
+          certificado_enviado_em?: string | null
+          certificado_secret_id?: string | null
+          certificado_titular?: string | null
+          certificado_validade?: string | null
+          cnpj?: string
+          codigo_municipio?: string
+          codigo_nbs?: string | null
+          codigo_tributacao_municipal?: string | null
+          codigo_tributacao_nacional?: string
+          complemento?: string | null
+          created_at?: string
+          crm_padrao?: string | null
+          descricao_modelo?: string
+          email?: string | null
+          empresa_id?: string
+          id?: string
+          inscricao_municipal?: string | null
+          logradouro?: string | null
+          medico_padrao?: string | null
+          municipio?: string
+          nome_fantasia?: string | null
+          numero?: string | null
+          op_simples?: number
+          proximo_dps_homologacao?: number
+          proximo_dps_producao?: number
+          razao_social?: string
+          regime_apuracao_sn?: number | null
+          regime_especial?: number
+          serie_dps?: number
+          status?: string
+          telefone?: string | null
+          uf?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "nfse_emitentes_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      nfse_notas: {
+        Row: {
+          ambiente: string | null
+          chave_acesso: string | null
+          competencia: string
+          created_at: string
+          criado_por: string | null
+          data_servico: string
+          descricao: string
+          emitente_id: string
+          emitida_em: string | null
+          empresa_id: string
+          erros: Json | null
+          id: string
+          id_dps: string | null
+          numero_dps: number | null
+          numero_nfse: string | null
+          observacao: string | null
+          origem: string
+          serie_dps: number | null
+          status: string
+          tomador_bairro: string | null
+          tomador_cep: string | null
+          tomador_codigo_municipio: string | null
+          tomador_complemento: string | null
+          tomador_documento: string
+          tomador_email: string | null
+          tomador_id: string | null
+          tomador_logradouro: string | null
+          tomador_municipio: string | null
+          tomador_nome: string
+          tomador_numero: string | null
+          tomador_uf: string | null
+          updated_at: string
+          valor: number
+        }
+        Insert: {
+          ambiente?: string | null
+          chave_acesso?: string | null
+          competencia: string
+          created_at?: string
+          criado_por?: string | null
+          data_servico: string
+          descricao: string
+          emitente_id: string
+          emitida_em?: string | null
+          empresa_id?: string
+          erros?: Json | null
+          id?: string
+          id_dps?: string | null
+          numero_dps?: number | null
+          numero_nfse?: string | null
+          observacao?: string | null
+          origem?: string
+          serie_dps?: number | null
+          status?: string
+          tomador_bairro?: string | null
+          tomador_cep?: string | null
+          tomador_codigo_municipio?: string | null
+          tomador_complemento?: string | null
+          tomador_documento: string
+          tomador_email?: string | null
+          tomador_id?: string | null
+          tomador_logradouro?: string | null
+          tomador_municipio?: string | null
+          tomador_nome: string
+          tomador_numero?: string | null
+          tomador_uf?: string | null
+          updated_at?: string
+          valor: number
+        }
+        Update: {
+          ambiente?: string | null
+          chave_acesso?: string | null
+          competencia?: string
+          created_at?: string
+          criado_por?: string | null
+          data_servico?: string
+          descricao?: string
+          emitente_id?: string
+          emitida_em?: string | null
+          empresa_id?: string
+          erros?: Json | null
+          id?: string
+          id_dps?: string | null
+          numero_dps?: number | null
+          numero_nfse?: string | null
+          observacao?: string | null
+          origem?: string
+          serie_dps?: number | null
+          status?: string
+          tomador_bairro?: string | null
+          tomador_cep?: string | null
+          tomador_codigo_municipio?: string | null
+          tomador_complemento?: string | null
+          tomador_documento?: string
+          tomador_email?: string | null
+          tomador_id?: string | null
+          tomador_logradouro?: string | null
+          tomador_municipio?: string | null
+          tomador_nome?: string
+          tomador_numero?: string | null
+          tomador_uf?: string | null
+          updated_at?: string
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "nfse_notas_emitente_id_fkey"
+            columns: ["emitente_id"]
+            isOneToOne: false
+            referencedRelation: "nfse_emitentes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "nfse_notas_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "nfse_notas_tomador_id_fkey"
+            columns: ["tomador_id"]
+            isOneToOne: false
+            referencedRelation: "nfse_tomadores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      nfse_tomadores: {
+        Row: {
+          bairro: string | null
+          cep: string | null
+          codigo_municipio: string | null
+          complemento: string | null
+          created_at: string
+          documento: string
+          email: string | null
+          emitente_id: string
+          empresa_id: string
+          id: string
+          logradouro: string | null
+          municipio: string | null
+          nome: string
+          numero: string | null
+          telefone: string | null
+          uf: string | null
+          updated_at: string
+        }
+        Insert: {
+          bairro?: string | null
+          cep?: string | null
+          codigo_municipio?: string | null
+          complemento?: string | null
+          created_at?: string
+          documento: string
+          email?: string | null
+          emitente_id: string
+          empresa_id?: string
+          id?: string
+          logradouro?: string | null
+          municipio?: string | null
+          nome: string
+          numero?: string | null
+          telefone?: string | null
+          uf?: string | null
+          updated_at?: string
+        }
+        Update: {
+          bairro?: string | null
+          cep?: string | null
+          codigo_municipio?: string | null
+          complemento?: string | null
+          created_at?: string
+          documento?: string
+          email?: string | null
+          emitente_id?: string
+          empresa_id?: string
+          id?: string
+          logradouro?: string | null
+          municipio?: string | null
+          nome?: string
+          numero?: string | null
+          telefone?: string | null
+          uf?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "nfse_tomadores_emitente_id_fkey"
+            columns: ["emitente_id"]
+            isOneToOne: false
+            referencedRelation: "nfse_emitentes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "nfse_tomadores_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       perfis: {
         Row: {
           ativo: boolean

@@ -13,6 +13,8 @@ export type Permissao =
   | "relatorios.ver"
   | "importacao.executar"
   | "importacao.notas"
+  | "notas_fiscais.emitir"
+  | "notas_fiscais.configurar"
   | "acessos.gerenciar"
   | "auditoria.ver"
   | "empresas.gerenciar";
@@ -41,6 +43,13 @@ export const CATALOGO: { modulo: string; permissoes: { chave: Permissao; rotulo:
     ],
   },
   {
+    modulo: "Notas fiscais",
+    permissoes: [
+      { chave: "notas_fiscais.emitir", rotulo: "Lançar e emitir notas fiscais (NFS-e)" },
+      { chave: "notas_fiscais.configurar", rotulo: "Configurar clínicas emitentes e certificados" },
+    ],
+  },
+  {
     modulo: "Administração",
     permissoes: [
       { chave: "importacao.executar", rotulo: "Importar planilhas e desfazer importações" },
@@ -62,6 +71,7 @@ export const PERMISSOES_USUARIO: Permissao[] = [
   "contas.ver",
   "contas.gerenciar",
   "importacao.notas",
+  "notas_fiscais.emitir",
   "relatorios.ver",
 ];
 

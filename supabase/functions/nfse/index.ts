@@ -1,0 +1,255 @@
+// Edge Function: emissão de NFS-e pelo Sistema Nacional (API do Emissor Nacional / Sefin Nacional).
+//  - certificado: (admin) recebe o .pfx + senha, confere titular e validade, guarda no Vault;
+//  - testar:      abre conexão com o portal usando o certificado (consulta uma DPS inexistente);
+//  - emitir:      monta, assina e envia as notas "prontas"; grava o resultado (emitida/recusada);
+//  - danfse:      baixa o PDF da nota emitida.
+// Quem chama precisa ser usuário ativo da empresa da clínica. Tudo que mexe no certificado ou na situação
+// final da nota acontece só aqui, com a chave de serviço (o banco recusa o resto pelo navegador).
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.119.2";
+import { montarDps, type Emitente } from "./dps.ts";
+import { abrirPfx, assinar, certificadoDoCnpj, gunzipB64, gzipB64, type Certificado } from "./assinatura.ts";
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const resposta = (status: number, corpo: unknown) => new Response(JSON.stringify(corpo), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+const erro = (status: number, mensagem: string) => resposta(status, { erro: mensagem });
+
+const PORTAL = {
+  homologacao: { tpAmb: 2 as const, sefin: "https://sefin.producaorestrita.nfse.gov.br/SefinNacional", adn: "https://adn.producaorestrita.nfse.gov.br" },
+  producao: { tpAmb: 1 as const, sefin: "https://sefin.nfse.gov.br/SefinNacional", adn: "https://adn.nfse.gov.br" },
+};
+type Ambiente = keyof typeof PORTAL;
+
+type LinhaEmitente = {
+  id: string; empresa_id: string; cnpj: string; razao_social: string; codigo_municipio: string; op_simples: 1 | 2 | 3;
+  regime_apuracao_sn: number | null; regime_especial: number; codigo_tributacao_nacional: string; codigo_tributacao_municipal: string | null;
+  codigo_nbs: string | null; aliquota_simples: number | null; ambiente: Ambiente; serie_dps: number; certificado_secret_id: string | null;
+  certificado_validade: string | null; status: string;
+};
+
+// ── Conexão com o portal (mTLS: o certificado da clínica autentica a conexão) ──
+function clienteHttp(cert: Certificado) {
+  const criar = (Deno as unknown as { createHttpClient?: (o: Record<string, unknown>) => Deno.HttpClient }).createHttpClient;
+  if (!criar) throw new Error("Este servidor não permite conexão com certificado (createHttpClient indisponível).");
+  // `cert`/`key` (Deno 1.38+); `certChain`/`privateKey` (versões antigas) — passa os dois.
+  return criar({ cert: cert.certPem, key: cert.chavePem, certChain: cert.certPem, privateKey: cert.chavePem });
+}
+
+async function chamarPortal(cert: Certificado, url: string, init: RequestInit = {}) {
+  const client = clienteHttp(cert);
+  try {
+    const r = await fetch(url, { ...init, client, signal: AbortSignal.timeout(40_000) } as RequestInit);
+    const texto = await r.text();
+    let json: Record<string, unknown> | null = null;
+    try { json = texto ? JSON.parse(texto) : null; } catch { json = null; }
+    return { status: r.status, json, texto };
+  } finally {
+    client.close();
+  }
+}
+
+type MsgPortal = { codigo: string | null; descricao: string | null; complemento: string | null };
+function mensagensPortal(json: Record<string, unknown> | null): MsgPortal[] {
+  if (!json) return [];
+  let lista = (json.erros ?? json.Erros ?? json.erro ?? json.Erro) as unknown;
+  if (!lista) return [];
+  if (!Array.isArray(lista)) lista = [lista];
+  return (lista as Record<string, unknown>[]).filter(Boolean).map((m) => ({
+    codigo: String(m.codigo ?? m.Codigo ?? "") || null,
+    descricao: String(m.descricao ?? m.Descricao ?? "") || null,
+    complemento: String(m.complemento ?? m.Complemento ?? "") || null,
+  }));
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
+  if (req.method !== "POST") return erro(405, "Método não permitido.");
+
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer /, "");
+  const { data: quem } = await admin.auth.getUser(token);
+  if (!quem.user) return erro(401, "Sua sessão terminou. Entre de novo para continuar.");
+  const { data: perfil } = await admin.from("perfis").select("papel, ativo, empresa_id, email, empresa:empresas(is_steto)").eq("id", quem.user.id).maybeSingle();
+  if (!perfil || !perfil.ativo) return erro(403, "Usuário sem acesso.");
+  const souSteto = !!(perfil.empresa as { is_steto?: boolean } | null)?.is_steto && perfil.papel === "admin";
+
+  let corpo: Record<string, unknown>;
+  try { corpo = await req.json(); } catch { return erro(400, "Requisição inválida."); }
+
+  async function carregarEmitente(id: unknown): Promise<LinhaEmitente | null> {
+    if (typeof id !== "string") return null;
+    const { data } = await admin.from("nfse_emitentes").select("*").eq("id", id).maybeSingle();
+    if (!data || (data.empresa_id !== perfil!.empresa_id && !souSteto)) return null;
+    return data as LinhaEmitente;
+  }
+
+  async function certificadoDe(em: LinhaEmitente): Promise<Certificado> {
+    if (!em.certificado_secret_id) throw new Error("Esta clínica ainda não tem certificado. Envie o arquivo .pfx na tela da clínica.");
+    const { data, error } = await admin.rpc("nfse_ler_certificado", { p_emitente: em.id });
+    if (error || !data) throw new Error("Não foi possível ler o certificado guardado.");
+    const { pfx, senha } = JSON.parse(data as string) as { pfx: string; senha: string };
+    const c = abrirPfx(pfx, senha);
+    if (c.validade.getTime() < Date.now()) throw new Error(`O certificado venceu em ${c.validade.toLocaleDateString("pt-BR")}. Envie o novo.`);
+    return c;
+  }
+
+  switch (corpo.acao) {
+    case "certificado": {
+      if (perfil.papel !== "admin") return erro(403, "Só administradores enviam certificados.");
+      const em = await carregarEmitente(corpo.emitenteId);
+      if (!em) return erro(404, "Clínica não encontrada.");
+      const { pfxBase64, senha } = corpo;
+      if (typeof pfxBase64 !== "string" || !pfxBase64 || pfxBase64.length > 200_000) return erro(400, "Arquivo do certificado inválido.");
+      if (typeof senha !== "string" || senha.length > 200) return erro(400, "Senha inválida.");
+      let c: Certificado;
+      try { c = abrirPfx(pfxBase64, senha); } catch (e) { return erro(400, (e as Error).message); }
+      if (!certificadoDoCnpj(c, em.cnpj)) return erro(400, `Este certificado não é do CNPJ da clínica (titular: ${c.titular || "não identificado"}).`);
+      if (c.validade.getTime() < Date.now()) return erro(400, `Este certificado venceu em ${c.validade.toLocaleDateString("pt-BR")}.`);
+      const { error } = await admin.rpc("nfse_guardar_certificado", {
+        p_emitente: em.id, p_conteudo: JSON.stringify({ pfx: pfxBase64, senha }), p_titular: c.titular, p_validade: c.validade.toISOString(),
+      });
+      if (error) return erro(500, "Não foi possível guardar o certificado.");
+      return resposta(200, { titular: c.titular, validade: c.validade.toISOString() });
+    }
+
+    case "testar": {
+      const em = await carregarEmitente(corpo.emitenteId);
+      if (!em) return erro(404, "Clínica não encontrada.");
+      try {
+        const c = await certificadoDe(em);
+        const p = PORTAL[em.ambiente];
+        // Consulta uma DPS que não existe: 404 = conexão e certificado aceitos.
+        const r = await chamarPortal(c, `${p.sefin}/dps/DPS${em.codigo_municipio}2${em.cnpj}00001${"9".repeat(15)}`, { headers: { Accept: "application/json" } });
+        if (r.status === 401 || r.status === 403) return resposta(200, { ok: false, mensagem: "O portal recusou o certificado.", detalhe: mensagensPortal(r.json) });
+        return resposta(200, { ok: r.status === 404 || r.status === 200, mensagem: r.status === 404 || r.status === 200 ? "Conexão com o portal funcionando." : `O portal respondeu ${r.status}.`, ambiente: em.ambiente, detalhe: mensagensPortal(r.json) });
+      } catch (e) {
+        return resposta(200, { ok: false, mensagem: (e as Error).message });
+      }
+    }
+
+    case "emitir": {
+      const ids = corpo.notaIds;
+      if (!Array.isArray(ids) || !ids.length || ids.length > 20 || ids.some((i) => typeof i !== "string")) return erro(400, "Selecione de 1 a 20 notas.");
+      const resultados: { id: string; status: string; numero?: string | null; mensagem?: string }[] = [];
+      const certs = new Map<string, Certificado>();
+      for (const id of ids as string[]) {
+        resultados.push(await emitirUma(admin, id));
+      }
+      return resposta(200, { resultados });
+
+      async function emitirUma(db: SupabaseClient, notaId: string) {
+        // Trava a nota: só sai de "pronta" (ou "recusada" reenviada como pronta) para "enviando" uma vez.
+        const { data: nota } = await db.from("nfse_notas").update({ status: "enviando", erros: null }).eq("id", notaId).eq("status", "pronta").select("*").maybeSingle();
+        if (!nota) return { id: notaId, status: "ignorada", mensagem: "A nota não está pronta para emitir." };
+        const falhar = async (mensagem: string, erros?: MsgPortal[]) => {
+          await db.from("nfse_notas").update({ status: "recusada", erros: erros?.length ? erros : [{ codigo: null, descricao: mensagem, complemento: null }] }).eq("id", notaId);
+          return { id: notaId, status: "recusada", mensagem };
+        };
+        try {
+          const em = await carregarEmitente(nota.emitente_id);
+          if (!em || em.empresa_id !== nota.empresa_id) return await falhar("Clínica não encontrada.");
+          if (em.status !== "ativo") return await falhar("Clínica inativa.");
+          let cert = certs.get(em.id);
+          if (!cert) { cert = await certificadoDe(em); certs.set(em.id, cert); }
+          const portal = PORTAL[em.ambiente];
+
+          // Mesmo número se já foi tentada neste ambiente (nunca renumera uma DPS que pode ter chegado ao portal).
+          let numero = nota.ambiente === em.ambiente && nota.numero_dps ? Number(nota.numero_dps) : null;
+          if (numero && nota.id_dps) {
+            const ja = await chamarPortal(cert, `${portal.sefin}/dps/${nota.id_dps}`, { headers: { Accept: "application/json" } });
+            if (ja.status === 200 && ja.json?.chaveAcesso) return await concluir(String(ja.json.chaveAcesso), null);
+          }
+          if (!numero) {
+            const { data: n, error } = await db.rpc("nfse_reservar_numero", { p_emitente: em.id, p_ambiente: em.ambiente });
+            if (error) throw new Error("Não foi possível numerar a DPS.");
+            numero = Number(n);
+          }
+          const emitente: Emitente = {
+            cnpj: em.cnpj, codigoMunicipio: em.codigo_municipio, opSimples: em.op_simples, regimeApuracaoSn: em.regime_apuracao_sn,
+            regimeEspecial: em.regime_especial, codigoTributacaoNacional: em.codigo_tributacao_nacional,
+            codigoTributacaoMunicipal: em.codigo_tributacao_municipal, codigoNbs: em.codigo_nbs, aliquotaSimples: em.aliquota_simples === null ? null : Number(em.aliquota_simples),
+          };
+          let dps: { xml: string; id: string };
+          try {
+            dps = montarDps({
+              tpAmb: portal.tpAmb, dhEmi: new Date(Date.now() - 60_000), serie: em.serie_dps, numero, competencia: nota.competencia, emitente,
+              tomador: {
+                documento: nota.tomador_documento, nome: nota.tomador_nome, email: nota.tomador_email, cep: nota.tomador_cep, logradouro: nota.tomador_logradouro,
+                numero: nota.tomador_numero, complemento: nota.tomador_complemento, bairro: nota.tomador_bairro, codigoMunicipio: nota.tomador_codigo_municipio,
+              },
+              valor: Number(nota.valor), descricao: nota.descricao,
+            });
+          } catch (e) {
+            return await falhar((e as Error).message);
+          }
+          const xmlAssinado = '<?xml version="1.0" encoding="UTF-8"?>' + assinar(dps.xml, "infDPS", cert);
+          // Número e XML gravados ANTES do envio: se cair no meio, a próxima tentativa consulta antes de reenviar.
+          await db.from("nfse_notas").update({ ambiente: em.ambiente, serie_dps: em.serie_dps, numero_dps: numero, id_dps: dps.id }).eq("id", notaId);
+          await db.from("nfse_documentos").upsert({ nota_id: notaId, empresa_id: nota.empresa_id, xml_dps: xmlAssinado });
+
+          let r: Awaited<ReturnType<typeof chamarPortal>>;
+          try {
+            r = await chamarPortal(cert, `${portal.sefin}/nfse`, {
+              method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+              body: JSON.stringify({ dpsXmlGZipB64: await gzipB64(xmlAssinado) }),
+            });
+          } catch (e) {
+            return await falhar(`O portal não respondeu (${(e as Error).message}). Tente de novo: a nota será conferida antes de reenviar.`);
+          }
+          if ((r.status === 200 || r.status === 201) && r.json?.chaveAcesso) {
+            const xmlNfse = typeof r.json.nfseXmlGZipB64 === "string" ? await gunzipB64(r.json.nfseXmlGZipB64).catch(() => null) : null;
+            return await concluir(String(r.json.chaveAcesso), xmlNfse);
+          }
+          const msgs = mensagensPortal(r.json);
+          if (msgs.length) return await falhar(msgs.map((m) => [m.codigo, m.descricao].filter(Boolean).join(" - ")).join(" | "), msgs);
+          return await falhar(`O portal respondeu ${r.status}${r.texto ? `: ${r.texto.slice(0, 300)}` : ""}. Tente de novo.`);
+
+          async function concluir(chave: string, xmlNfse: string | null) {
+            let xml = xmlNfse;
+            if (!xml) {
+              const c = await chamarPortal(cert!, `${portal.sefin}/nfse/${chave}`, { headers: { Accept: "application/json" } }).catch(() => null);
+              if (c?.json?.nfseXmlGZipB64) xml = await gunzipB64(String(c.json.nfseXmlGZipB64)).catch(() => null);
+            }
+            const numeroNfse = xml?.match(/<nNFSe>(\d+)<\/nNFSe>/)?.[1] ?? null;
+            await db.from("nfse_notas").update({ status: "emitida", chave_acesso: chave, numero_nfse: numeroNfse, emitida_em: new Date().toISOString(), erros: null }).eq("id", notaId);
+            if (xml) await db.from("nfse_documentos").upsert({ nota_id: notaId, empresa_id: nota!.empresa_id, xml_nfse: xml });
+            return { id: notaId, status: "emitida", numero: numeroNfse };
+          }
+        } catch (e) {
+          return await falhar((e as Error).message);
+        }
+      }
+    }
+
+    case "danfse": {
+      if (typeof corpo.notaId !== "string") return erro(400, "Nota inválida.");
+      const { data: nota } = await admin.from("nfse_notas").select("id, empresa_id, emitente_id, chave_acesso, ambiente, status").eq("id", corpo.notaId).maybeSingle();
+      if (!nota || (nota.empresa_id !== perfil.empresa_id && !souSteto)) return erro(404, "Nota não encontrada.");
+      if (!nota.chave_acesso || !nota.ambiente) return erro(400, "A nota ainda não foi emitida.");
+      const em = await carregarEmitente(nota.emitente_id);
+      if (!em) return erro(404, "Clínica não encontrada.");
+      try {
+        const c = await certificadoDe(em);
+        const client = clienteHttp(c);
+        try {
+          const r = await fetch(`${PORTAL[nota.ambiente as Ambiente].adn}/danfse/${nota.chave_acesso}`, { client, signal: AbortSignal.timeout(40_000) } as RequestInit);
+          if (!r.ok) return erro(502, `O portal não entregou o PDF (${r.status}). Tente de novo em instantes.`);
+          const bytes = new Uint8Array(await r.arrayBuffer());
+          let bin = "";
+          for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+          return resposta(200, { pdfBase64: btoa(bin) });
+        } finally {
+          client.close();
+        }
+      } catch (e) {
+        return erro(502, (e as Error).message);
+      }
+    }
+
+    default:
+      return erro(400, "Ação desconhecida.");
+  }
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lerNfse } from "@/lib/importacao/nfse";
+import { lerNfse, nomeDoMedicoNoTexto } from "@/lib/importacao/nfse";
 
 const GINFES = `<?xml version="1.0"?>
 <ns3:ConsultarNfseResposta xmlns:ns3="http://www.ginfes.com.br/servico_consultar_nfse_resposta_v03.xsd" xmlns:ns4="http://www.ginfes.com.br/tipos_v03.xsd">
@@ -120,5 +120,16 @@ describe("lerNfse — padrão nacional", () => {
   it("leiaute antigo: PIS/COFINS com valores próprios e vRetCSLL só a CSLL", () => {
     const a = lerNfse(nacional({ tpRetPisCofins: "1", vRetCSLL: "100.00", extraFed: "<vPis>65.00</vPis><vCofins>300.00</vCofins>" })).aliquotas;
     expect(a).toMatchObject({ pis: 0.65, cofins: 3, csll: 1 });
+  });
+});
+
+describe("nomeDoMedicoNoTexto", () => {
+  it("nome seguido de separador antes do CRM (descrição do Emissor Nacional)", () => {
+    const d = "REFERENTE A CONSULTA MEDICA PRESTADA PELA DRA. MARIA EXEMPLO SOUZA / CRM: 00000 DATA DA CONSULTA: 01/12/2026";
+    expect(nomeDoMedicoNoTexto(d, false)).toBe("MARIA EXEMPLO SOUZA");
+  });
+
+  it("para antes de DATA quando não há CRM", () => {
+    expect(nomeDoMedicoNoTexto("CONSULTA COM DR. JOAO SOUZA DATA DA CONSULTA 01/12/2026", false)).toBe("JOAO SOUZA");
   });
 });

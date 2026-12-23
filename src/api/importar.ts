@@ -147,9 +147,23 @@ async function registros(linhas: Linha[], importacaoId: string, criarFaltantes: 
 
       const docC = documento(l.clienteDocumento), nomeC = texto(l.clienteNome);
       const contatoC = { email: nulo(l.clienteEmail), telefone: nulo(l.clienteTelefone), endereco: nulo(l.clienteEndereco) };
+      const cpf = documento(l.prestadorCpf), nomeP = texto(l.prestadorNome);
+      const cnpjE = documento(l.empresaContabilCnpj), nomeE = texto(l.empresaContabilNome);
       let cliente = clientes.achar(docC, nomeC) as ClienteIdx | null;
+      let prestador = prestadores.achar(cpf, nomeP) as PrestadorIdx | null;
+      let empresa = empresas.achar(cnpjE, nomeE) as EmpresaIdx | null;
+
+      // Confere antes de criar qualquer cadastro: se algum não existe nem pode ser criado, a linha falha sem
+      // deixar cadastros provisórios soltos.
+      const faltam = [
+        !cliente && !(criarFaltantes && nomeC) && "cliente",
+        !prestador && !(criarFaltantes && nomeP) && "prestador",
+        !empresa && !(criarFaltantes && nomeE && cnpjValido(cnpjE)) && "empresa contábil",
+      ].filter(Boolean);
+      if (faltam.length) throw new Error(`Não encontrado: ${faltam.join(", ")}.${criarFaltantes ? "" : " Marque “criar cadastros que faltam” ou cadastre antes."}`);
+
       if (cliente) await completarCliente(cliente, contatoC);
-      if (!cliente && criarFaltantes && nomeC) {
+      if (!cliente) {
         // Cliente novo com o que a nota traz: contato, endereço e as alíquotas retidas (viram o padrão dele).
         const daNota = l.aliquotas as Aliquotas | undefined;
         const aliquotasC = daNota ? { aliquota_pis: daNota.pis, aliquota_cofins: daNota.cofins, aliquota_csll: daNota.csll, aliquota_ir: daNota.ir, aliquota_iss: daNota.iss } : {};
@@ -157,22 +171,16 @@ async function registros(linhas: Linha[], importacaoId: string, criarFaltantes: 
         if (docC) clientes.porDoc.set(docC, cliente);
         clientes.porNome.set(nomeChave(nomeC), cliente);
       }
-      const cpf = documento(l.prestadorCpf), nomeP = texto(l.prestadorNome);
-      let prestador = prestadores.achar(cpf, nomeP) as PrestadorIdx | null;
-      if (!prestador && criarFaltantes && nomeP) {
+      if (!prestador) {
         prestador = await criar<PrestadorIdx>("prestadores", { nome_completo: nomeP, cpf: cpf || "00000000000", banco: nulo(l.banco), agencia: nulo(l.agencia), conta: nulo(l.conta), chave_pix: nulo(l.chavePix) }, "id, nome_completo, cpf, desconto_padrao_percent, banco, agencia, conta, tipo_conta, chave_pix");
         if (cpf) prestadores.porDoc.set(cpf, prestador);
         prestadores.porNome.set(nomeChave(nomeP), prestador);
       }
-      const cnpjE = documento(l.empresaContabilCnpj), nomeE = texto(l.empresaContabilNome);
-      let empresa = empresas.achar(cnpjE, nomeE) as EmpresaIdx | null;
-      if (!empresa && criarFaltantes && nomeE && cnpjValido(cnpjE)) {
+      if (!empresa) {
         empresa = await criar<EmpresaIdx>("empresas_contabeis", { razao_social: nomeE, cnpj: cnpjE }, "id, razao_social, nome_fantasia, cnpj");
         empresas.porDoc.set(cnpjE, empresa);
         empresas.porNome.set(nomeChave(nomeE), empresa);
       }
-      const faltam = [!cliente && "cliente", !prestador && "prestador", !empresa && "empresa contábil"].filter(Boolean);
-      if (faltam.length) throw new Error(`Não encontrado: ${faltam.join(", ")}.${criarFaltantes ? "" : " Marque “criar cadastros que faltam” ou cadastre antes."}`);
 
       const numeroNfs = texto(l.numeroNfs);
       if (numeroNfs && jaLancadas.has(`${cliente!.id}|${numeroNfs}`)) throw new Error(`NFS ${numeroNfs} já lançada para este cliente.`);

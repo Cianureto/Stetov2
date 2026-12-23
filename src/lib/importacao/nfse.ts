@@ -67,7 +67,8 @@ const asciiMaiusculo = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "")
 export function nomeDoMedicoNoTexto(texto: string | null, primeiraLinha = true): string {
   if (!texto?.trim()) return "";
   const ascii = asciiMaiusculo(texto);
-  const fim = "(?=\\s+(?:DADOS|BANCARIOS|CPF|CRM|BANCO|PIX|AGENCIA|CONTA)|\\s*$)";
+  // O nome termina antes de "CRM", "CPF", "DATA"... mesmo com um separador no meio ("DRA. FULANA / CRM: 123").
+  const fim = "(?=\\s*[/,;|-]?\\s+(?:DADOS|BANCARIOS|CPF|CRM|BANCO|PIX|AGENCIA|CONTA|DATA)\\b|\\s*$)";
   const nome = `([A-Z][A-Z\\s]{3,}?)${fim}`;
   const padroes = [
     new RegExp(`SERVICOS?\\s+MEDICOS?\\s+PRESTADOS?\\s+${nome}`),

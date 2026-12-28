@@ -332,4 +332,11 @@ export type NotaNfse = {
 
 export type ListaNotasNfse = { notas: NotaNfse[]; meta: MetaLista };
 export type ResumoNotasNfse = { total: number; rascunho: number; pronta: number; emitida: number; recusada: number; enviando: number; valorEmitidoMes: number };
+/** Faturamento das clínicas (NFS-e emitidas em produção), por mês da competência. Só administradores. */
+export type MesFaturamento = { mes: number; quantidade: number; total: number; simplesEstimado: number };
+export type FaturamentoNfse = {
+  ano: number;
+  meses: MesFaturamento[];
+  clinicas: { emitenteId: string; nome: string; aliquotaSimples: number | null; quantidade: number; total: number; simplesEstimado: number }[];
+};
 export type ResultadoEmissaoNfse = { resultados: { id: string; status: string; numero?: string | null; mensagem?: string }[] };

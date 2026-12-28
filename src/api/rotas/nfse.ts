@@ -6,7 +6,7 @@ import { contar } from "@/api/contagem";
 import { nfse } from "@/api/funcoes";
 import { lerConsulta, listarNoBanco, type Campos } from "@/api/listagem";
 import { supabase } from "@/api/supabase";
-import type { EmitenteNfse, ErroPortalNfse, ListaNotasNfse, NotaNfse, OpcaoApi, ResultadoEmissaoNfse, ResumoNotasNfse, TomadorNfse } from "@/api/types";
+import type { EmitenteNfse, ErroPortalNfse, FaturamentoNfse, ListaNotasNfse, NotaNfse, OpcaoApi, ResultadoEmissaoNfse, ResumoNotasNfse, TomadorNfse } from "@/api/types";
 import { executarEmMassa, validar } from "@/api/validacao";
 import type { Tables } from "@/lib/database.types";
 import { formatarDocumento } from "@/lib/format";
@@ -118,6 +118,42 @@ rota("GET", "/nfse/emitentes/opcoes", async (): Promise<OpcaoApi[]> => {
 });
 
 rota("GET", "/nfse/emitentes/:id", ({ params }) => carregarEmitente(params.id));
+
+/** Faturamento por mês (NFS-e emitidas em produção). O banco recusa quem não é administrador. */
+rota("GET", "/nfse/faturamento", async ({ query }): Promise<FaturamentoNfse> => {
+  const ano = validar(z.coerce.number().int().min(2020).max(2100), query.get("ano") ?? new Date().getFullYear(), "Ano inválido.");
+  const emitente = query.get("emitente");
+  const [{ data: linhas, error }, { data: emitentes, error: e2 }] = await Promise.all([
+    supabase.rpc("nfse_faturamento", { p_ano: ano }),
+    supabase.from("nfse_emitentes").select("id, razao_social, nome_fantasia, aliquota_simples").order("razao_social"),
+  ]);
+  if (error) throw error.code === "42501" ? erroHttp(403, "Só administradores veem o faturamento.") : error;
+  if (e2) throw e2;
+  const aliquota = new Map(emitentes.map((e) => [e.id, e.aliquota_simples === null ? null : Number(e.aliquota_simples)]));
+  const doRecorte = (linhas ?? []).filter((l) => !emitente || l.emitente_id === emitente);
+  const simples = (id: string, total: number) => Math.round(total * (aliquota.get(id) ?? 0)) / 100;
+  const meses = Array.from({ length: 12 }, (_, i) => {
+    const doMes = doRecorte.filter((l) => l.mes === i + 1);
+    return {
+      mes: i + 1,
+      quantidade: doMes.reduce((s, l) => s + Number(l.quantidade), 0),
+      total: doMes.reduce((s, l) => s + Number(l.total), 0),
+      simplesEstimado: doMes.reduce((s, l) => s + simples(l.emitente_id, Number(l.total)), 0),
+    };
+  });
+  const clinicas = emitentes
+    .filter((e) => !emitente || e.id === emitente)
+    .map((e) => {
+      const dela = doRecorte.filter((l) => l.emitente_id === e.id);
+      const total = dela.reduce((s, l) => s + Number(l.total), 0);
+      return {
+        emitenteId: e.id, nome: e.nome_fantasia || e.razao_social, aliquotaSimples: aliquota.get(e.id) ?? null,
+        quantidade: dela.reduce((s, l) => s + Number(l.quantidade), 0), total, simplesEstimado: simples(e.id, total),
+      };
+    })
+    .sort((a, b) => b.total - a.total);
+  return { ano, meses, clinicas };
+});
 
 rota("POST", "/nfse/emitentes", async ({ corpo }) => {
   const d = validar(emitenteSchema, corpo);

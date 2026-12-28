@@ -35,6 +35,7 @@ import NotasFiscaisPage from "@/pages/notas-fiscais/NotasFiscaisPage";
 import NotaFiscalPage from "@/pages/notas-fiscais/NotaFiscalPage";
 import ImportarNotasFiscaisPage from "@/pages/notas-fiscais/ImportarNotasFiscaisPage";
 import EmitentesPage from "@/pages/notas-fiscais/EmitentesPage";
+import FaturamentoClinicasPage from "@/pages/notas-fiscais/FaturamentoClinicasPage";
 import EmitentePage from "@/pages/notas-fiscais/EmitentePage";
 // Referência do design system: só em desenvolvimento (npm run dev). No build de produção a condição é falsa,
 // então a página nem entra no pacote publicado.
@@ -72,6 +73,7 @@ export default function App() {
               <Route path="/notas-fiscais" element={<ComPermissao permissao="notas_fiscais.emitir"><NotasFiscaisPage /></ComPermissao>} />
               <Route path="/notas-fiscais/nova" element={<ComPermissao permissao="notas_fiscais.emitir"><NotaFiscalPage /></ComPermissao>} />
               <Route path="/notas-fiscais/planilha" element={<ComPermissao permissao="notas_fiscais.emitir"><ImportarNotasFiscaisPage /></ComPermissao>} />
+              <Route path="/notas-fiscais/faturamento" element={<ComPermissao permissao="notas_fiscais.faturamento"><FaturamentoClinicasPage /></ComPermissao>} />
               <Route path="/notas-fiscais/clinicas" element={<ComPermissao permissao="notas_fiscais.configurar"><EmitentesPage /></ComPermissao>} />
               <Route path="/notas-fiscais/clinicas/nova" element={<ComPermissao permissao="notas_fiscais.configurar"><EmitentePage /></ComPermissao>} />
               <Route path="/notas-fiscais/clinicas/:id" element={<ComPermissao permissao="notas_fiscais.configurar"><EmitentePage /></ComPermissao>} />

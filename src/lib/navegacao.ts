@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import {
-  BarChart3, BadgeCheck, Building, Building2, ClipboardList, FilePlus2, FileText, FileUp, Hospital, KeyRound, LayoutDashboard, Receipt, ShieldCheck, UserPlus, UserRound, Wallet,
+  BarChart3, BadgeCheck, Building, Building2, ClipboardList, FilePlus2, FileText, FileUp, Hospital, KeyRound, LayoutDashboard, Receipt, ShieldCheck, TrendingUp, UserPlus, UserRound, Wallet,
 } from "lucide-react";
 import { filtrarOpcoes } from "@/lib/busca";
 import { pode, type PermissaoQualquer } from "@/lib/permissoes";
@@ -53,6 +53,7 @@ export const SECOES: SecaoMenu[] = [
     itens: [
       { href: "/notas-fiscais", label: "Notas fiscais (NFS-e)", Icone: FileText, permissao: "notas_fiscais.emitir" },
       { href: "/notas-fiscais/clinicas", label: "Clínicas emitentes", Icone: BadgeCheck, permissao: "notas_fiscais.configurar" },
+      { href: "/notas-fiscais/faturamento", label: "Faturamento das clínicas", Icone: TrendingUp, permissao: "notas_fiscais.faturamento" },
     ],
   },
   {

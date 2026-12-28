@@ -1251,6 +1251,10 @@ export type Database = {
         Args: { p_destino: string; p_origem: string }
         Returns: undefined
       }
+      nfse_faturamento: {
+        Args: { p_ano: number }
+        Returns: { emitente_id: string; mes: number; quantidade: number; total: number }[]
+      }
       ranking_registros: {
         Args: { p_ate?: string; p_de?: string; p_empresa_contabil?: string; p_limite?: number; p_por: string }
         Returns: {

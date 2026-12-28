@@ -35,7 +35,8 @@ function clienteHttp(cert: Certificado) {
   const criar = (Deno as unknown as { createHttpClient?: (o: Record<string, unknown>) => Deno.HttpClient }).createHttpClient;
   if (!criar) throw new Error("Este servidor não permite conexão com certificado (createHttpClient indisponível).");
   // `cert`/`key` (Deno 1.38+); `certChain`/`privateKey` (versões antigas) — passa os dois.
-  return criar({ cert: cert.certPem, key: cert.chavePem, certChain: cert.certPem, privateKey: cert.chavePem });
+  // Só HTTP/1.1: o Sefin recusa HTTP/2 com certificado de cliente ("endpoint requires HTTP/1.1").
+  return criar({ cert: cert.certPem, key: cert.chavePem, certChain: cert.certPem, privateKey: cert.chavePem, http1: true, http2: false });
 }
 
 async function chamarPortal(cert: Certificado, url: string, init: RequestInit = {}) {

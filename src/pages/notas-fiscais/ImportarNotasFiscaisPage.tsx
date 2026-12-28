@@ -1,9 +1,10 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Download, FileSpreadsheet } from "lucide-react";
+import { ClipboardPaste, Download, FileSpreadsheet } from "lucide-react";
 import { api } from "@/api/client";
 import type { EmitenteNfse, OpcaoApi } from "@/api/types";
 import { Button } from "@/components/ui/button";
+import { Input, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MolduraFormulario } from "@/components/ui/moldura-formulario";
 import { SecaoFormulario } from "@/components/ui/secao-formulario";
@@ -14,13 +15,15 @@ import { useVoltar } from "@/hooks/useVoltar";
 import { deMatriz, lerPlanilha } from "@/lib/importacao/arquivo";
 import { formatarData, formatarMoeda } from "@/lib/format";
 import { formatarCpf } from "@/lib/mascaras";
-import { buscarCep, faltasDoPedido, montarDescricao, pedidoDaLinha, type PedidoNota } from "@/lib/nfse";
+import { buscarCep, ehLinhaDeTotal, faltasDoPedido, matrizColada, montarDescricao, pedidoDaLinha, type PedidoNota } from "@/lib/nfse";
 import { normalizarBusca } from "@/lib/busca";
 import { toast } from "@/lib/toast";
 
 const MODELO = "/modelos/modelo-notas-fiscais-nfse.xlsx";
 
-type Linha = { pedido: PedidoNota; faltas: string[]; numeroLinha: number };
+type Linha = { pedido: PedidoNota; numeroLinha: number };
+
+const hoje = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
 
 /** Lê a aba "Notas" do modelo (ou a primeira aba com coluna de CPF). */
 async function lerArquivo(arquivo: File): Promise<Record<string, unknown>[]> {
@@ -49,27 +52,46 @@ export default function ImportarNotasFiscaisPage() {
   const entrada = useRef<HTMLInputElement>(null);
   const [nomeArquivo, setNomeArquivo] = useState("");
   const [linhas, setLinhas] = useState<Linha[] | null>(null);
+  const [colado, setColado] = useState("");
+  // Para planilhas sem coluna de data: vale para as linhas sem data.
+  const [dataPadrao, setDataPadrao] = useState("");
   const [progresso, setProgresso] = useState("");
   const leitura = useAcao("Não foi possível ler a planilha.");
   const criacao = useAcao("Não foi possível criar as notas.");
+
+  function carregar(brutas: Record<string, unknown>[]) {
+    const lidas = brutas
+      .map((l, i) => ({ pedido: pedidoDaLinha(l), numeroLinha: i + 2 }))
+      // Linha de exemplo do modelo, linha de TOTAL e linhas só com formatação ficam de fora.
+      .filter(({ pedido: p }) => (p.nome || p.cpf || p.valor) && !ehLinhaDeTotal(p));
+    if (!lidas.length) throw new Error("Não achei nenhuma nota. Confira se a primeira linha tem os títulos das colunas (Cliente, CPF, Total...).");
+    setLinhas(lidas);
+  }
 
   async function escolher(arquivo: File | undefined) {
     setLinhas(null);
     if (!arquivo) return;
     setNomeArquivo(arquivo.name);
-    await leitura.executar(async () => {
-      const brutas = await lerArquivo(arquivo);
-      const lidas = brutas
-        .map((l, i) => ({ pedido: pedidoDaLinha(l), numeroLinha: i + 2 }))
-        // Linha de exemplo do modelo e linhas só com formatação ficam de fora.
-        .filter(({ pedido: p }) => p.nome || p.cpf || p.valor)
-        .map((l) => ({ ...l, faltas: faltasDoPedido(l.pedido) }));
-      if (!lidas.length) throw new Error("A planilha não tem nenhuma nota preenchida.");
-      setLinhas(lidas);
-    });
+    await leitura.executar(async () => carregar(await lerArquivo(arquivo)));
   }
 
-  const validas = linhas?.filter((l) => !l.faltas.length) ?? [];
+  async function lerColado() {
+    setLinhas(null);
+    setNomeArquivo("");
+    await leitura.executar(async () => carregar(deMatriz(matrizColada(colado)).linhas));
+  }
+
+  // Data padrão entra só nas linhas sem data.
+  const conferidas = useMemo(
+    () => (linhas ?? []).map((l) => {
+      const pedido = l.pedido.data || !dataPadrao ? l.pedido : { ...l.pedido, data: dataPadrao };
+      return { ...l, pedido, faltas: faltasDoPedido(pedido) };
+    }),
+    [linhas, dataPadrao],
+  );
+  const validas = conferidas.filter((l) => !l.faltas.length);
+  const semData = linhas?.filter((l) => !l.pedido.data).length ?? 0;
+  const total = validas.reduce((s, l) => s + l.pedido.valor, 0);
 
   async function criar() {
     if (!emitente) return;
@@ -120,7 +142,7 @@ export default function ImportarNotasFiscaisPage() {
     <MolduraFormulario
       rotulo="Notas fiscais"
       titulo="Importar planilha de notas"
-      descricao="A clínica preenche o modelo; cada linha vira um rascunho para você conferir e emitir."
+      descricao="Envie a planilha da clínica (o modelo ou a dela, com Cliente, CPF e Total) ou cole as linhas. Cada linha vira um rascunho."
       largura="lg"
       onFechar={voltar}
       erro={leitura.erro ?? criacao.erro}
@@ -148,13 +170,29 @@ export default function ImportarNotasFiscaisPage() {
             </button>
           </div>
         </div>
+        <div>
+          <Label htmlFor="imp-colar">Ou cole as linhas copiadas da planilha (com a linha dos títulos)</Label>
+          <Textarea id="imp-colar" rows={4} value={colado} onChange={(e) => setColado(e.target.value)} placeholder={"Cliente\tCPF/CNPJ\tTotal\tCEP\tNúmero\nMARIA EXEMPLO\t111.444.777-35\tR$ 350,00\t60000-000\t123"} />
+          <Button type="button" variant="secondary" size="sm" className="mt-2" disabled={!colado.trim() || leitura.pendente} onClick={lerColado}>
+            <ClipboardPaste className="size-4" aria-hidden /> Ler linhas coladas
+          </Button>
+        </div>
         <a href={MODELO} download="Modelo - Notas fiscais (NFS-e).xlsx" className="inline-flex items-center gap-1.5 text-sm font-medium text-azul-700 hover:underline">
           <Download className="size-4" aria-hidden /> Baixar o modelo para enviar à clínica
         </a>
       </SecaoFormulario>
 
       {linhas && (
-        <SecaoFormulario titulo="Conferência" descricao={`${validas.length} de ${linhas.length} linhas prontas para virar rascunho.${linhas.length > validas.length ? " As com problema ficam de fora: corrija na planilha e importe de novo." : ""}`}>
+        <SecaoFormulario
+          titulo="Conferência"
+          descricao={`${validas.length} de ${linhas.length} linhas prontas (${formatarMoeda(total)}).${linhas.length > validas.length ? " As com problema ficam de fora: corrija e importe de novo." : ""}`}
+        >
+          {semData > 0 && (
+            <div className="max-w-xs">
+              <Label htmlFor="imp-data">Data dos atendimentos ({semData} {semData === 1 ? "linha veio" : "linhas vieram"} sem data)</Label>
+              <Input id="imp-data" type="date" max={hoje()} value={dataPadrao} onChange={(e) => setDataPadrao(e.target.value)} />
+            </div>
+          )}
           <div className="max-h-[28rem] overflow-auto rounded-xl border border-borda">
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-tinta-25 text-left text-xs text-foreground-muted">
@@ -167,7 +205,7 @@ export default function ImportarNotasFiscaisPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-borda">
-                {linhas.map((l) => (
+                {conferidas.map((l) => (
                   <tr key={l.numeroLinha}>
                     <td className="px-3 py-2 tabular-nums text-foreground-muted">{l.numeroLinha}</td>
                     <td className="px-3 py-2">

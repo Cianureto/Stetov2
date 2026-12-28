@@ -1,7 +1,7 @@
 // NFS-e: leitura do pedido colado do WhatsApp, linhas da planilha modelo e montagem da descrição do serviço.
 import { normalizarBusca } from "@/lib/busca";
 import { lerNumeroBR } from "@/lib/format";
-import { somenteDigitos } from "@/lib/mascaras";
+import { cnpjValido, cpfValido, somenteDigitos } from "@/lib/mascaras";
 
 /** O que um pedido de nota traz (do WhatsApp ou de uma linha da planilha). Campos ausentes ficam vazios. */
 export type PedidoNota = {
@@ -30,8 +30,8 @@ type Campo = keyof PedidoNota | "numeroComplemento";
 /** Rótulos aceitos (sem acento, minúsculos), do mais específico ao mais genérico. */
 const ROTULOS: [RegExp, Campo][] = [
   [/^data( da consulta| do atendimento| do servico)?$/, "data"],
-  [/^valor( \(r\$\)| da consulta| r\$)?$/, "valor"],
-  [/^(nome( de quem paga| do paciente| do tomador| completo)?|paciente|tomador)$/, "nome"],
+  [/^(valor|total)( \(r\$\)| da consulta| do servico| total| r\$)?$/, "valor"],
+  [/^(nome( de quem paga| do paciente| do tomador| do cliente| completo)?|paciente|tomador|cliente)$/, "nome"],
   [/^(cpf|cnpj|cpf\/cnpj)( de quem paga| do paciente| do tomador)?$/, "cpf"],
   [/^cep$/, "cep"],
   [/^numero e complemento$/, "numeroComplemento"],
@@ -135,7 +135,24 @@ export function pedidoDaLinha(linha: Record<string, unknown>): PedidoNota {
     }
     atribuir(pedido, campo, String(bruto));
   }
+  // CPF digitado na mesma célula do nome ("MARIA SOUZA 111.444.777-35") e coluna do CPF vazia.
+  if (!pedido.cpf) {
+    const m = /^(.*?)[\s,;:-]*(\d{3}\.?\d{3}\.?\d{3}-?\d{2}|\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2})\s*$/.exec(pedido.nome);
+    if (m) {
+      pedido.nome = m[1].trim();
+      pedido.cpf = somenteDigitos(m[2]);
+    }
+  }
+  pedido.nome = pedido.nome.replace(/\s+/g, " ").trim();
   return pedido;
+}
+
+/** Linha "TOTAL" no fim da planilha (soma dos valores), que não é nota. */
+export const ehLinhaDeTotal = (p: PedidoNota) => !p.cpf && /^(total|soma|subtotal)\b/.test(normalizarBusca(p.nome));
+
+/** Linhas copiadas do Excel e coladas (colunas separadas por tabulação, cabeçalho na primeira linha). */
+export function matrizColada(texto: string): string[][] {
+  return texto.split(/\r?\n/).map((l) => l.split("\t"));
 }
 
 /** Problemas que impedem criar a nota a partir do pedido (para avisar antes de salvar). */
@@ -145,6 +162,7 @@ export function faltasDoPedido(p: PedidoNota): string[] {
   if (!(p.valor > 0)) f.push("valor");
   if (p.nome.trim().length < 2) f.push("nome");
   if (![11, 14].includes(p.cpf.length)) f.push("CPF");
+  else if (p.cpf.length === 11 ? !cpfValido(p.cpf) : !cnpjValido(p.cpf)) f.push(p.cpf.length === 11 ? "CPF válido" : "CNPJ válido");
   return f;
 }
 

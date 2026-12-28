@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { faltasDoPedido, lerData, lerPedidoWhatsApp, montarDescricao, pedidoDaLinha, separarNumero } from "@/lib/nfse";
+import { deMatriz } from "@/lib/importacao/arquivo";
+import { ehLinhaDeTotal, faltasDoPedido, lerData, lerPedidoWhatsApp, matrizColada, montarDescricao, pedidoDaLinha, separarNumero } from "@/lib/nfse";
 
 // Dados fictícios.
 describe("lerPedidoWhatsApp", () => {
@@ -52,5 +53,30 @@ describe("auxiliares", () => {
     expect(montarDescricao("Referente a consulta medica prestada por {medico} / CRM: {crm} data da consulta: {data}", { medico: "Dra. Ana Teste", crm: "00000", data: "2026-12-18" }))
       .toBe("REFERENTE A CONSULTA MEDICA PRESTADA POR DRA. ANA TESTE / CRM: 00000 DATA DA CONSULTA: 18/12/2026");
     expect(montarDescricao("Consulta por {medico} / CRM: {crm} em {data}", { medico: "Dr. Teste", crm: "", data: "2026-12-18" })).toBe("CONSULTA POR DR. TESTE EM 18/12/2026");
+  });
+});
+
+describe("planilha da clínica colada do Excel", () => {
+  const colado = [
+    "Cliente\tCPF/CNPJ\tOrigem \tTotal\tBairro\tCEP\tLogradouro\tNúmero",
+    "MARIA EXEMPLO SOUZA\t111.444.777-35\tINDICAÇÃO\tRR$ 1.079,10\tCentro\t60000-000\tRua A\t12",
+    "JOSE  TESTE DA SILVA  529.982.247-25\t\tINDICAÇÃO\tR$ 500,00\t\t\t\t",
+    "ANA CPF ERRADO\t111.444.777-00\tINDICAÇÃO\tR$ 45,00\t\t\t\t",
+    "\t\t\t\t\t\t\t",
+    "TOTAL\t\t\tRR$ 1.624,10",
+  ].join("\n");
+  const pedidos = deMatriz(matrizColada(colado)).linhas.map(pedidoDaLinha);
+
+  it("lê Cliente/Total, separa o CPF grudado no nome e reconhece a linha de total", () => {
+    expect(pedidos).toHaveLength(4);
+    expect(pedidos[0]).toMatchObject({ nome: "MARIA EXEMPLO SOUZA", cpf: "11144477735", valor: 1079.1, bairro: "Centro", cep: "60000000", numero: "12" });
+    expect(pedidos[1]).toMatchObject({ nome: "JOSE TESTE DA SILVA", cpf: "52998224725", valor: 500 });
+    expect(ehLinhaDeTotal(pedidos[3])).toBe(true);
+    expect(ehLinhaDeTotal(pedidos[0])).toBe(false);
+  });
+
+  it("aponta CPF com dígito errado e falta de data", () => {
+    expect(faltasDoPedido(pedidos[2])).toEqual(["data", "CPF válido"]);
+    expect(faltasDoPedido({ ...pedidos[0], data: "2026-12-20" })).toEqual([]);
   });
 });

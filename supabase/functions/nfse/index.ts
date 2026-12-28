@@ -31,25 +31,34 @@ type LinhaEmitente = {
 };
 
 // ── Conexão com o portal (mTLS: o certificado da clínica autentica a conexão) ──
-function clienteHttp(cert: Certificado) {
-  const criar = (Deno as unknown as { createHttpClient?: (o: Record<string, unknown>) => Deno.HttpClient }).createHttpClient;
-  if (!criar) throw new Error("Este servidor não permite conexão com certificado (createHttpClient indisponível).");
-  // `cert`/`key` (Deno 1.38+); `certChain`/`privateKey` (versões antigas) — passa os dois.
-  // Só HTTP/1.1: o Sefin recusa HTTP/2 com certificado de cliente ("endpoint requires HTTP/1.1").
-  return criar({ cert: cert.certPem, key: cert.chavePem, certChain: cert.certPem, privateKey: cert.chavePem, http1: true, http2: false });
-}
+// O portal pede o certificado numa renegociação TLS, que o Deno não faz: a conexão passa pela ponte em Node na
+// Vercel (api/nfse-portal.ts), autenticada pelo segredo guardado no Vault.
+const PONTE_URL = Deno.env.get("PONTE_NFSE_URL") ?? "https://steto-seven.vercel.app/api/nfse-portal";
+let segredoPonte: string | null = null;
 
-async function chamarPortal(cert: Certificado, url: string, init: RequestInit = {}) {
-  const client = clienteHttp(cert);
-  try {
-    const r = await fetch(url, { ...init, client, signal: AbortSignal.timeout(40_000) } as RequestInit);
-    const texto = await r.text();
-    let json: Record<string, unknown> | null = null;
-    try { json = texto ? JSON.parse(texto) : null; } catch { json = null; }
-    return { status: r.status, json, texto };
-  } finally {
-    client.close();
+type RespostaPortal = { status: number; json: Record<string, unknown> | null; texto: string; bytes: Uint8Array; contentType: string };
+
+async function chamarPortal(db: SupabaseClient, cert: Certificado, url: string, init: { method?: "GET" | "POST"; headers?: Record<string, string>; body?: string } = {}): Promise<RespostaPortal> {
+  if (!segredoPonte) {
+    const { data, error } = await db.rpc("nfse_segredo_ponte");
+    if (error || !data) throw new Error("A ponte com o portal não está configurada.");
+    segredoPonte = String(data);
   }
+  const r = await fetch(PONTE_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-ponte-segredo": segredoPonte },
+    body: JSON.stringify({ url, metodo: init.method ?? "GET", cabecalhos: init.headers ?? {}, corpo: init.body ?? null, cert: cert.certPem, chave: cert.chavePem }),
+    signal: AbortSignal.timeout(55_000),
+  });
+  const p = await r.json().catch(() => null) as { status?: number; contentType?: string; corpoBase64?: string; erro?: string } | null;
+  if (!r.ok || !p || typeof p.status !== "number") throw new Error(p?.erro ?? `A ponte com o portal respondeu ${r.status}.`);
+  const bin = atob(p.corpoBase64 ?? "");
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const texto = new TextDecoder().decode(bytes);
+  let json: Record<string, unknown> | null = null;
+  try { json = texto ? JSON.parse(texto) : null; } catch { json = null; }
+  return { status: p.status, json, texto, bytes, contentType: p.contentType ?? "" };
 }
 
 type MsgPortal = { codigo: string | null; descricao: string | null; complemento: string | null };
@@ -123,7 +132,7 @@ Deno.serve(async (req) => {
         const c = await certificadoDe(em);
         const p = PORTAL[em.ambiente];
         // Consulta uma DPS que não existe: 404 = conexão e certificado aceitos.
-        const r = await chamarPortal(c, `${p.sefin}/dps/DPS${em.codigo_municipio}2${em.cnpj}00001${"9".repeat(15)}`, { headers: { Accept: "application/json" } });
+        const r = await chamarPortal(admin, c, `${p.sefin}/dps/DPS${em.codigo_municipio}2${em.cnpj}00001${"9".repeat(15)}`, { headers: { Accept: "application/json" } });
         if (r.status === 401 || r.status === 403) return resposta(200, { ok: false, mensagem: "O portal recusou o certificado.", detalhe: mensagensPortal(r.json) });
         return resposta(200, { ok: r.status === 404 || r.status === 200, mensagem: r.status === 404 || r.status === 200 ? "Conexão com o portal funcionando." : `O portal respondeu ${r.status}.`, ambiente: em.ambiente, detalhe: mensagensPortal(r.json) });
       } catch (e) {
@@ -160,7 +169,7 @@ Deno.serve(async (req) => {
           // Mesmo número se já foi tentada neste ambiente (nunca renumera uma DPS que pode ter chegado ao portal).
           let numero = nota.ambiente === em.ambiente && nota.numero_dps ? Number(nota.numero_dps) : null;
           if (numero && nota.id_dps) {
-            const ja = await chamarPortal(cert, `${portal.sefin}/dps/${nota.id_dps}`, { headers: { Accept: "application/json" } });
+            const ja = await chamarPortal(db, cert, `${portal.sefin}/dps/${nota.id_dps}`, { headers: { Accept: "application/json" } });
             if (ja.status === 200 && ja.json?.chaveAcesso) return await concluir(String(ja.json.chaveAcesso), null);
           }
           if (!numero) {
@@ -193,7 +202,7 @@ Deno.serve(async (req) => {
 
           let r: Awaited<ReturnType<typeof chamarPortal>>;
           try {
-            r = await chamarPortal(cert, `${portal.sefin}/nfse`, {
+            r = await chamarPortal(db, cert, `${portal.sefin}/nfse`, {
               method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
               body: JSON.stringify({ dpsXmlGZipB64: await gzipB64(xmlAssinado) }),
             });
@@ -211,7 +220,7 @@ Deno.serve(async (req) => {
           async function concluir(chave: string, xmlNfse: string | null) {
             let xml = xmlNfse;
             if (!xml) {
-              const c = await chamarPortal(cert!, `${portal.sefin}/nfse/${chave}`, { headers: { Accept: "application/json" } }).catch(() => null);
+              const c = await chamarPortal(db, cert!, `${portal.sefin}/nfse/${chave}`, { headers: { Accept: "application/json" } }).catch(() => null);
               if (c?.json?.nfseXmlGZipB64) xml = await gunzipB64(String(c.json.nfseXmlGZipB64)).catch(() => null);
             }
             const numeroNfse = xml?.match(/<nNFSe>(\d+)<\/nNFSe>/)?.[1] ?? null;
@@ -234,17 +243,11 @@ Deno.serve(async (req) => {
       if (!em) return erro(404, "Clínica não encontrada.");
       try {
         const c = await certificadoDe(em);
-        const client = clienteHttp(c);
-        try {
-          const r = await fetch(`${PORTAL[nota.ambiente as Ambiente].adn}/danfse/${nota.chave_acesso}`, { client, signal: AbortSignal.timeout(40_000) } as RequestInit);
-          if (!r.ok) return erro(502, `O portal não entregou o PDF (${r.status}). Tente de novo em instantes.`);
-          const bytes = new Uint8Array(await r.arrayBuffer());
-          let bin = "";
-          for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-          return resposta(200, { pdfBase64: btoa(bin) });
-        } finally {
-          client.close();
-        }
+        const r = await chamarPortal(admin, c, `${PORTAL[nota.ambiente as Ambiente].adn}/danfse/${nota.chave_acesso}`, { headers: { Accept: "application/pdf" } });
+        if (r.status !== 200 || !r.bytes.length) return erro(502, `O portal não entregou o PDF (${r.status}). Tente de novo em instantes.`);
+        let bin = "";
+        for (let i = 0; i < r.bytes.length; i += 0x8000) bin += String.fromCharCode(...r.bytes.subarray(i, i + 0x8000));
+        return resposta(200, { pdfBase64: btoa(bin) });
       } catch (e) {
         return erro(502, (e as Error).message);
       }

@@ -131,8 +131,8 @@ Deno.serve(async (req) => {
       try {
         const c = await certificadoDe(em);
         const p = PORTAL[em.ambiente];
-        // Consulta uma DPS que não existe: 404 = conexão e certificado aceitos.
-        const r = await chamarPortal(admin, c, `${p.sefin}/dps/DPS${em.codigo_municipio}2${em.cnpj}00001${"9".repeat(15)}`, { headers: { Accept: "application/json" } });
+        // Consulta uma DPS que não existe: 404 = conexão e certificado aceitos. A consulta usa só os 42 números do Id.
+        const r = await chamarPortal(admin, c, `${p.sefin}/dps/${em.codigo_municipio}2${em.cnpj}00001${"9".repeat(15)}`, { headers: { Accept: "application/json" } });
         if (r.status === 401 || r.status === 403) return resposta(200, { ok: false, mensagem: "O portal recusou o certificado.", detalhe: mensagensPortal(r.json) });
         return resposta(200, { ok: r.status === 404 || r.status === 200, mensagem: r.status === 404 || r.status === 200 ? "Conexão com o portal funcionando." : `O portal respondeu ${r.status}.`, ambiente: em.ambiente, detalhe: mensagensPortal(r.json) });
       } catch (e) {
@@ -169,7 +169,7 @@ Deno.serve(async (req) => {
           // Mesmo número se já foi tentada neste ambiente (nunca renumera uma DPS que pode ter chegado ao portal).
           let numero = nota.ambiente === em.ambiente && nota.numero_dps ? Number(nota.numero_dps) : null;
           if (numero && nota.id_dps) {
-            const ja = await chamarPortal(db, cert, `${portal.sefin}/dps/${nota.id_dps}`, { headers: { Accept: "application/json" } });
+            const ja = await chamarPortal(db, cert, `${portal.sefin}/dps/${String(nota.id_dps).replace(/^DPS/, "")}`, { headers: { Accept: "application/json" } });
             if (ja.status === 200 && ja.json?.chaveAcesso) return await concluir(String(ja.json.chaveAcesso), null);
           }
           if (!numero) {

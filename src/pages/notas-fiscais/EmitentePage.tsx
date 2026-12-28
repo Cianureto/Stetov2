@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { CheckCircle2, PlugZap, ShieldCheck, Upload, XCircle } from "lucide-react";
+import { CheckCircle2, FileText, PlugZap, ShieldCheck, Upload, XCircle } from "lucide-react";
 import { api } from "@/api/client";
 import type { EmitenteNfse, ErroPortalNfse } from "@/api/types";
 import { CampoCep } from "@/components/notas-fiscais/comum";
@@ -16,6 +16,9 @@ import { Seletor } from "@/components/ui/seletor";
 import { useAcao } from "@/hooks/useAcao";
 import { useVoltar } from "@/hooks/useVoltar";
 import { formatarData, lerNumeroBR, percentualParaCampo } from "@/lib/format";
+import { lerComprovanteClinica, tributacaoSugerida } from "@/lib/importacao/comprovante-clinica";
+import { textoDoPdf } from "@/lib/importacao/pdf";
+import { buscarCep } from "@/lib/nfse";
 import { formatarCep, formatarCnpj, validarCampos } from "@/lib/mascaras";
 import { toast } from "@/lib/toast";
 
@@ -89,6 +92,39 @@ function FormularioEmitente({ emitente: inicial, onFechar }: { emitente?: Emiten
   const [serieDps, setSerieDps] = useState(String(e?.serieDps ?? 1));
   const [status, setStatus] = useState<EmitenteNfse["status"]>(e?.status ?? "ativo");
   const { pendente, erro, executar } = useAcao("Não foi possível salvar a clínica.");
+  const comprovante = useRef<HTMLInputElement>(null);
+  const leitura = useAcao("Não foi possível ler o PDF.");
+
+  /** Preenche o formulário pelo comprovante de inscrição da prefeitura (ou cartão CNPJ) em PDF. */
+  function preencherPeloPdf(arquivo?: File) {
+    if (!arquivo) return;
+    void leitura.executar(async () => {
+      const d = lerComprovanteClinica(await textoDoPdf(arquivo));
+      if (!d.cnpj && !d.razaoSocial) throw new Error("Não reconheci este PDF. Use o comprovante de inscrição da prefeitura ou o cartão CNPJ.");
+      if (d.cnpj) setCnpj(formatarCnpj(d.cnpj));
+      if (d.razaoSocial) setRazaoSocial(d.razaoSocial);
+      if (d.nomeFantasia) setNomeFantasia(d.nomeFantasia);
+      if (d.inscricaoMunicipal) setInscricaoMunicipal(d.inscricaoMunicipal);
+      if (d.logradouro) setLogradouro(d.logradouro);
+      if (d.numero) setNumero(d.numero);
+      if (d.complemento) setComplemento(d.complemento);
+      if (d.bairro) setBairro(d.bairro);
+      if (d.municipio) setMunicipio(d.municipio);
+      if (d.uf) setUf(d.uf);
+      if (d.opSimples) setOpSimples(String(d.opSimples));
+      const trib = tributacaoSugerida(d.atividade);
+      if (trib) setCodigoTributacaoNacional(trib);
+      if (d.cep) {
+        setCep(formatarCep(d.cep));
+        const end = await buscarCep(d.cep); // o PDF não traz o código IBGE do município
+        if (end) { setCodigoMunicipio(end.codigoMunicipio); if (!d.municipio) setMunicipio(end.cidade); if (!d.uf) setUf(end.uf); }
+      }
+      toast.success("Dados preenchidos pelo comprovante", {
+        description: "Confira e complete o que o PDF não traz: códigos de tributação, NBS e, fora do Simples, os tributos aproximados.",
+      });
+    });
+    if (comprovante.current) comprovante.current.value = "";
+  }
 
   async function salvar(ev: FormEvent) {
     ev.preventDefault();
@@ -139,6 +175,19 @@ function FormularioEmitente({ emitente: inicial, onFechar }: { emitente?: Emiten
         </>
       }
     >
+      {!emitente && (
+        <SecaoFormulario titulo="Preencher pelo comprovante" descricao="Envie o PDF do comprovante de inscrição da prefeitura (ou o cartão CNPJ): os campos abaixo se preenchem sozinhos.">
+          <div>
+            <input ref={comprovante} id="em-comprovante" type="file" accept="application/pdf,.pdf" className="sr-only" onChange={(v) => preencherPeloPdf(v.target.files?.[0])} />
+            <button type="button" onClick={() => comprovante.current?.click()} disabled={leitura.pendente} className="input flex items-center gap-2 text-left">
+              <FileText className="size-4 shrink-0 text-foreground-muted" aria-hidden />
+              <span className="truncate text-foreground-muted">{leitura.pendente ? "Lendo o PDF…" : "Escolher PDF do comprovante…"}</span>
+            </button>
+            {leitura.erro && <p className="mt-1 text-xs text-[var(--danger)]">{leitura.erro}</p>}
+          </div>
+        </SecaoFormulario>
+      )}
+
       <SecaoFormulario titulo="Identificação">
         <div className="grid gap-3 @2xl:grid-cols-[14rem_minmax(0,1fr)]">
           <div>

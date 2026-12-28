@@ -6,6 +6,7 @@ import { CampoMascara } from "@/components/ui/campo-mascara";
 import { Label } from "@/components/ui/label";
 import { buscarCep, SITUACOES_NOTA } from "@/lib/nfse";
 import { somenteDigitos } from "@/lib/mascaras";
+import { mensagemErro } from "@/lib/erros";
 
 const COR: Record<NotaNfse["status"], "neutral" | "marca" | "info" | "sucesso" | "perigo" | "outline"> = {
   rascunho: "neutral",
@@ -26,15 +27,57 @@ export function BadgeAmbiente({ ambiente }: { ambiente: "homologacao" | "produca
 }
 
 /** Baixa o PDF (DANFSe) da nota emitida, gerado pelo Portal Nacional. */
-export async function baixarPdfNota(nota: Pick<NotaNfse, "id" | "numeroNfse" | "tomador">) {
-  const { pdfBase64 } = await api.get<{ pdfBase64: string }>(`/nfse/notas/${nota.id}/pdf`);
-  const bytes = Uint8Array.from(atob(pdfBase64), (c) => c.charCodeAt(0));
-  const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+type NotaParaPdf = Pick<NotaNfse, "id" | "numeroNfse" | "tomador">;
+
+async function pdfDaNota(id: string): Promise<Uint8Array<ArrayBuffer>> {
+  const { pdfBase64 } = await api.get<{ pdfBase64: string }>(`/nfse/notas/${id}/pdf`);
+  return Uint8Array.from(atob(pdfBase64), (c) => c.charCodeAt(0));
+}
+
+const nomePdf = (nota: NotaParaPdf) => `NFS-e ${nota.numeroNfse ?? nota.id.slice(0, 8)} - ${nota.tomador.nome}`.replace(/[\\/:*?"<>|]+/g, " ").trim();
+
+function baixarArquivo(conteudo: Blob, nome: string) {
+  const url = URL.createObjectURL(conteudo);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `NFS-e ${nota.numeroNfse ?? nota.id.slice(0, 8)} - ${nota.tomador.nome}.pdf`;
+  a.download = nome;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+export async function baixarPdfNota(nota: NotaParaPdf) {
+  baixarArquivo(new Blob([await pdfDaNota(nota.id)], { type: "application/pdf" }), `${nomePdf(nota)}.pdf`);
+}
+
+/**
+ * Vários PDFs num .zip só (3 baixados por vez). Os que falharem voltam com o erro; o .zip sai com os que deram certo.
+ */
+export async function baixarPdfsZip(notas: NotaParaPdf[], aoAvancar?: (feitos: number) => void): Promise<{ feitos: number; falhas: { id: string; erro: string }[] }> {
+  const { zipSync } = await import("fflate");
+  const arquivos: Record<string, Uint8Array> = {};
+  const falhas: { id: string; erro: string }[] = [];
+  let feitos = 0;
+  for (let i = 0; i < notas.length; i += 3) {
+    await Promise.all(notas.slice(i, i + 3).map(async (n) => {
+      try {
+        const pdf = await pdfDaNota(n.id);
+        let nome = `${nomePdf(n)}.pdf`;
+        for (let k = 2; arquivos[nome]; k++) nome = `${nomePdf(n)} (${k}).pdf`;
+        arquivos[nome] = pdf;
+        feitos++;
+      } catch (e) {
+        falhas.push({ id: n.id, erro: mensagemErro(e, "Não foi possível baixar.") });
+      }
+    }));
+    aoAvancar?.(feitos);
+  }
+  if (feitos) {
+    // PDF já vem comprimido: guarda sem comprimir de novo (mais rápido, mesmo tamanho).
+    const zip = zipSync(arquivos, { level: 0 });
+    const hoje = new Date().toLocaleDateString("pt-BR").replace(/\//g, "-");
+    baixarArquivo(new Blob([zip], { type: "application/zip" }), `Notas fiscais ${hoje} (${feitos}).zip`);
+  }
+  return { feitos, falhas };
 }
 
 export type Endereco = { cep: string; logradouro: string; numero: string; complemento: string; bairro: string; municipio: string; uf: string; codigoMunicipio: string };

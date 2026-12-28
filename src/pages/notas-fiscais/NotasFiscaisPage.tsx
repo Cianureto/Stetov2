@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { CheckCheck, Download, FileSpreadsheet, Send, Trash2, Undo2 } from "lucide-react";
 import { api } from "@/api/client";
 import type { ListaNotasNfse, NotaNfse, ResultadoEmMassa, ResultadoEmissaoNfse, ResumoNotasNfse } from "@/api/types";
-import { BadgeSituacaoNota, baixarPdfNota } from "@/components/notas-fiscais/comum";
+import { BadgeSituacaoNota, baixarPdfNota, baixarPdfsZip } from "@/components/notas-fiscais/comum";
 import { AcoesEmLinha } from "@/components/tabela/AcoesTabela";
 import { AbasContagem } from "@/components/tabela/AbasContagem";
 import { BarraTabela } from "@/components/tabela/BarraTabela";
@@ -38,15 +38,28 @@ async function emitir(ids: string[]): Promise<ResultadoEmMassa> {
   return r;
 }
 
+/** Uma nota: o PDF. Várias: um .zip com todos. */
 async function baixarVarios(ids: string[], linhas: Map<string, NotaNfse>): Promise<ResultadoEmMassa> {
   const r: ResultadoEmMassa = { feitos: 0, falhas: [] };
+  const notas: NotaNfse[] = [];
   for (const id of ids) {
     try {
-      await baixarPdfNota(linhas.get(id) ?? (await api.get<NotaNfse>(`/nfse/notas/${id}`)));
-      r.feitos++;
+      notas.push(linhas.get(id) ?? (await api.get<NotaNfse>(`/nfse/notas/${id}`)));
     } catch (e) {
       r.falhas.push({ id, erro: mensagemErro(e, "Não foi possível baixar.") });
     }
+  }
+  if (notas.length === 1) {
+    try {
+      await baixarPdfNota(notas[0]);
+      r.feitos++;
+    } catch (e) {
+      r.falhas.push({ id: notas[0].id, erro: mensagemErro(e, "Não foi possível baixar.") });
+    }
+  } else if (notas.length) {
+    const z = await baixarPdfsZip(notas);
+    r.feitos += z.feitos;
+    r.falhas.push(...z.falhas);
   }
   return r;
 }
@@ -91,8 +104,8 @@ export default function NotasFiscaisPage() {
       executar: emMassa("/nfse/notas/em-massa", "rascunho"), sucesso: (n) => `${plural(n, "nota voltou", "notas voltaram")} a rascunho.`,
     },
     {
-      chave: "pdf", rotulo: "Baixar PDF", Icone: Download, permissao: "notas_fiscais.emitir", aplicavel: (n) => n.status === "emitida",
-      executar: (ids) => baixarVarios(ids, linhas), sucesso: (n) => `${plural(n, "PDF baixado", "PDFs baixados")}.`,
+      chave: "pdf", rotulo: "Baixar PDF (.zip se forem várias)", Icone: Download, permissao: "notas_fiscais.emitir", aplicavel: (n) => n.status === "emitida",
+      executar: (ids) => baixarVarios(ids, linhas), sucesso: (n) => (n === 1 ? "PDF baixado." : `${n} PDFs baixados num .zip.`),
     },
     {
       chave: "excluir", rotulo: "Excluir", Icone: Trash2, perigo: true, permissao: "notas_fiscais.emitir", aplicavel: editavel,

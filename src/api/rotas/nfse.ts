@@ -304,16 +304,15 @@ rota("POST", "/nfse/notas", ({ corpo }) => criarNota(corpo));
 rota("POST", "/nfse/notas/lote", async ({ corpo }) => {
   const { notas } = validar(z.object({ notas: z.array(z.unknown()).min(1, "Nenhuma nota.").max(500, "No máximo 500 notas por vez.") }), corpo);
   const falhas: { linha: number; erro: string }[] = [];
-  let feitas = 0;
+  const ids: string[] = [];
   for (let i = 0; i < notas.length; i++) {
     try {
-      await criarNota(notas[i]);
-      feitas++;
+      ids.push((await criarNota(notas[i])).id);
     } catch (e) {
       falhas.push({ linha: i, erro: e instanceof Error ? e.message : "Erro desconhecido." });
     }
   }
-  return { feitas, falhas };
+  return { feitas: ids.length, ids, falhas };
 });
 
 rota("PATCH", "/nfse/notas/:id", async ({ params, corpo }) => {

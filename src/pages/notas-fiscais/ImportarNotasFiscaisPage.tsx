@@ -1,14 +1,15 @@
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ClipboardPaste, Download, FileSpreadsheet } from "lucide-react";
+import { ClipboardPaste, Download, FileSpreadsheet, Send } from "lucide-react";
 import { api } from "@/api/client";
-import type { EmitenteNfse, OpcaoApi } from "@/api/types";
+import type { EmitenteNfse, OpcaoApi, ResultadoEmissaoNfse } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MolduraFormulario } from "@/components/ui/moldura-formulario";
 import { SecaoFormulario } from "@/components/ui/secao-formulario";
 import { Seletor } from "@/components/ui/seletor";
+import { confirmar } from "@/components/ui/confirmar";
 import { useAcao } from "@/hooks/useAcao";
 import { useDadosApi } from "@/hooks/useDadosApi";
 import { useVoltar } from "@/hooks/useVoltar";
@@ -18,6 +19,7 @@ import { formatarCpf } from "@/lib/mascaras";
 import { buscarCep, ehLinhaDeTotal, faltasDoPedido, matrizColada, montarDescricao, pedidoDaLinha, type PedidoNota } from "@/lib/nfse";
 import { normalizarBusca } from "@/lib/busca";
 import { toast } from "@/lib/toast";
+import { mensagemErro } from "@/lib/erros";
 
 const MODELO = "/modelos/modelo-notas-fiscais-nfse.xlsx";
 
@@ -93,8 +95,19 @@ export default function ImportarNotasFiscaisPage() {
   const semData = linhas?.filter((l) => !l.pedido.data).length ?? 0;
   const total = validas.reduce((s, l) => s + l.pedido.valor, 0);
 
-  async function criar() {
+  async function criar(emitir: boolean) {
     if (!emitente) return;
+    if (emitir) {
+      const producao = emitente.ambiente === "producao";
+      const ok = await confirmar({
+        titulo: `Criar e emitir ${validas.length} ${validas.length === 1 ? "nota" : "notas"} (${formatarMoeda(total)})?`,
+        descricao: producao
+          ? `Vão para a Receita em PRODUÇÃO pela ${emitente.razaoSocial}: as notas valem de verdade e só se desfazem cancelando.`
+          : "A clínica está em homologação: as notas vão para o ambiente de teste e não valem.",
+        acao: "Criar e emitir",
+      });
+      if (!ok) return;
+    }
     await criacao.executar(async () => {
       // Endereço pelo CEP (uma consulta por CEP diferente).
       const ceps = [...new Set(validas.map((l) => l.pedido.cep).filter((c) => c.length === 8))];
@@ -119,21 +132,53 @@ export default function ImportarNotasFiscaisPage() {
             municipio: e?.cidade || p.cidade || null, uf: e?.uf || p.uf || null, codigoMunicipio: e?.codigoMunicipio ?? null,
           },
           dataServico: p.data, valor: p.valor, descricao: montarDescricao(emitente.descricaoModelo, { medico, crm, data: p.data }),
-          observacao: p.observacao || null, origem: "planilha", status: "rascunho",
+          observacao: p.observacao || null, origem: "planilha", status: emitir ? "pronta" : "rascunho",
         };
       });
       let feitas = 0;
+      const ids: string[] = [];
       const falhas: string[] = [];
       for (let i = 0; i < notas.length; i += 100) {
         setProgresso(`Criando notas (${Math.min(i + 100, notas.length)} de ${notas.length})…`);
-        const r = await api.post<{ feitas: number; falhas: { linha: number; erro: string }[] }>("/nfse/notas/lote", { notas: notas.slice(i, i + 100) });
+        const r = await api.post<{ feitas: number; ids: string[]; falhas: { linha: number; erro: string }[] }>("/nfse/notas/lote", { notas: notas.slice(i, i + 100) });
         feitas += r.feitas;
+        ids.push(...r.ids);
         falhas.push(...r.falhas.map((f) => `Linha ${validas[i + f.linha].numeroLinha}: ${f.erro}`));
       }
+      if (!emitir) {
+        setProgresso("");
+        if (falhas.length) toast.warning(`${feitas} criadas, ${falhas.length} com problema`, { description: falhas.slice(0, 3).join(" · ") });
+        else toast.success(`${feitas} notas criadas como rascunho`, { description: "Confira e deixe prontas para emitir." });
+        if (feitas) navigate("/notas-fiscais?aba=rascunho");
+        return;
+      }
+      if (falhas.length) toast.warning(`${falhas.length} ${falhas.length === 1 ? "linha não foi criada" : "linhas não foram criadas"}`, { description: falhas.slice(0, 3).join(" · ") });
+      // Emite em lotes de 20 (limite do serviço). Se a conexão cair no meio, o resto fica em "Prontas".
+      let emitidas = 0;
+      let recusadas = 0;
+      try {
+        for (let i = 0; i < ids.length; i += 20) {
+          setProgresso(`Emitindo na Receita (${Math.min(i + 20, ids.length)} de ${ids.length})…`);
+          const { resultados } = await api.post<ResultadoEmissaoNfse>("/nfse/notas/emitir", { ids: ids.slice(i, i + 20) });
+          for (const x of resultados) {
+            if (x.status === "emitida") emitidas++;
+            else recusadas++;
+          }
+        }
+      } catch (e) {
+        setProgresso("");
+        toast.error(`${emitidas} emitidas; o envio parou no meio`, { description: `${mensagemErro(e, "Falha de conexão.")} As que faltam estão em "Prontas": emita de lá.` });
+        navigate("/notas-fiscais?aba=pronta");
+        return;
+      }
       setProgresso("");
-      if (falhas.length) toast.warning(`${feitas} criadas, ${falhas.length} com problema`, { description: falhas.slice(0, 3).join(" · ") });
-      else toast.success(`${feitas} notas criadas como rascunho`, { description: "Confira e deixe prontas para emitir." });
-      if (feitas) navigate("/notas-fiscais?aba=rascunho");
+      if (recusadas) {
+        toast.warning(`${emitidas} emitidas, ${recusadas} recusadas pela Receita`, { description: "Veja o motivo em \"Recusadas\", corrija e emita de novo." });
+        navigate("/notas-fiscais?aba=recusada");
+      } else {
+        toast.success(`${emitidas} notas emitidas`, { description: "Baixe os PDFs selecionando as notas na lista." });
+        navigate("/notas-fiscais?aba=emitida");
+      }
     });
     setProgresso("");
   }
@@ -148,9 +193,12 @@ export default function ImportarNotasFiscaisPage() {
       erro={leitura.erro ?? criacao.erro}
       footer={
         <>
-          <Button type="button" variant="secondary" className="flex-1" onClick={voltar}>Cancelar</Button>
-          <Button type="button" variant="accent" className="flex-1" disabled={!emitente || !validas.length || criacao.pendente} onClick={criar}>
-            {criacao.pendente ? progresso || "Criando..." : `Criar ${validas.length || ""} rascunhos`}
+          <Button type="button" variant="secondary" className="flex-1" disabled={!emitente || !validas.length || criacao.pendente} onClick={() => criar(false)}>
+            {`Só criar ${validas.length || ""} rascunhos`}
+          </Button>
+          <Button type="button" variant="accent" className="flex-1" disabled={!emitente?.certificado || !validas.length || criacao.pendente} onClick={() => criar(true)}>
+            <Send className="size-4" aria-hidden />
+            {criacao.pendente ? progresso || "Aguarde..." : `Criar e emitir ${validas.length || ""}`}
           </Button>
         </>
       }
@@ -160,6 +208,7 @@ export default function ImportarNotasFiscaisPage() {
           <div>
             <Label htmlFor="imp-clinica">Clínica que emite</Label>
             <Seletor id="imp-clinica" rotulo="Clínica que emite" valor={emitenteId} onChange={setEmitenteId} opcoes={opcoes.dados ?? []} />
+            {emitente && !emitente.certificado && <p className="mt-1 text-xs text-[var(--aviso)]">Esta clínica ainda não tem certificado: dá para criar rascunhos, mas não emitir.</p>}
           </div>
           <div>
             <Label htmlFor="imp-arquivo">Planilha (.xlsx)</Label>

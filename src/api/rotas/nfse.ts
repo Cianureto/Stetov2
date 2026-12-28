@@ -37,6 +37,9 @@ const emitenteParaResposta = (e: Tables<"nfse_emitentes">): EmitenteNfse => ({
   codigoTributacaoMunicipal: e.codigo_tributacao_municipal,
   codigoNbs: e.codigo_nbs,
   aliquotaSimples: e.aliquota_simples === null ? null : Number(e.aliquota_simples),
+  tribFederal: e.trib_federal === null ? null : Number(e.trib_federal),
+  tribEstadual: e.trib_estadual === null ? null : Number(e.trib_estadual),
+  tribMunicipal: e.trib_municipal === null ? null : Number(e.trib_municipal),
   descricaoModelo: e.descricao_modelo,
   medicoPadrao: e.medico_padrao,
   crmPadrao: e.crm_padrao,
@@ -72,6 +75,9 @@ const emitenteSchema = z.object({
   codigoTributacaoMunicipal: digitosOpcionais(/^\d{3}$/, "Código de tributação municipal: 3 dígitos."),
   codigoNbs: digitosOpcionais(/^\d{9}$/, "Código NBS: 9 dígitos."),
   aliquotaSimples: z.number().min(0).max(99.99).nullable(),
+  tribFederal: z.number().min(0).max(99.99).nullable(),
+  tribEstadual: z.number().min(0).max(99.99).nullable(),
+  tribMunicipal: z.number().min(0).max(99.99).nullable(),
   descricaoModelo: z.string().trim().min(5, "Informe o modelo da descrição.").max(1000),
   medicoPadrao: opcional(200),
   crmPadrao: opcional(30),
@@ -81,6 +87,8 @@ const emitenteSchema = z.object({
 }).superRefine((d, ctx) => {
   if (d.opSimples === 3 && !d.regimeApuracaoSn) ctx.addIssue({ code: "custom", message: "Informe o regime de apuração do Simples Nacional." });
   if (d.opSimples === 3 && d.aliquotaSimples === null) ctx.addIssue({ code: "custom", message: "Informe a alíquota do Simples (%): vai em toda nota de ME/EPP." });
+  if (d.opSimples === 1 && (d.tribFederal === null || d.tribEstadual === null || d.tribMunicipal === null))
+    ctx.addIssue({ code: "custom", message: "Clínica fora do Simples: informe os tributos aproximados (%) federal, estadual e municipal (use 0 se não houver)." });
 });
 
 const emitenteParaBanco = (d: z.infer<typeof emitenteSchema>) => ({
@@ -88,7 +96,8 @@ const emitenteParaBanco = (d: z.infer<typeof emitenteSchema>) => ({
   cep: d.cep, logradouro: d.logradouro, numero: d.numero, complemento: d.complemento, bairro: d.bairro, codigo_municipio: d.codigoMunicipio,
   municipio: d.municipio, uf: d.uf, op_simples: d.opSimples, regime_apuracao_sn: d.opSimples === 3 ? d.regimeApuracaoSn : null,
   regime_especial: d.regimeEspecial, codigo_tributacao_nacional: d.codigoTributacaoNacional, codigo_tributacao_municipal: d.codigoTributacaoMunicipal,
-  codigo_nbs: d.codigoNbs, aliquota_simples: d.aliquotaSimples, descricao_modelo: d.descricaoModelo, medico_padrao: d.medicoPadrao, crm_padrao: d.crmPadrao,
+  codigo_nbs: d.codigoNbs, aliquota_simples: d.opSimples === 3 ? d.aliquotaSimples : null,
+  trib_federal: d.opSimples === 1 ? d.tribFederal : null, trib_estadual: d.opSimples === 1 ? d.tribEstadual : null, trib_municipal: d.opSimples === 1 ? d.tribMunicipal : null, descricao_modelo: d.descricaoModelo, medico_padrao: d.medicoPadrao, crm_padrao: d.crmPadrao,
   ambiente: d.ambiente, serie_dps: d.serieDps, status: d.status,
 });
 

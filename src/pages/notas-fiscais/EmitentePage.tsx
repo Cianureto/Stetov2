@@ -24,7 +24,7 @@ const MODELO_PADRAO = "REFERENTE A CONSULTA MEDICA PRESTADA POR {medico} / CRM: 
 const OPCOES_SIMPLES = [
   { valor: "3", rotulo: "Simples Nacional — ME/EPP" },
   { valor: "2", rotulo: "Simples Nacional — MEI" },
-  { valor: "1", rotulo: "Não optante (Lucro Presumido/Real) — em breve" },
+  { valor: "1", rotulo: "Não optante (Lucro Presumido/Real)" },
 ];
 const OPCOES_APURACAO = [
   { valor: "1", rotulo: "Federais e ISS pelo Simples Nacional" },
@@ -78,6 +78,10 @@ function FormularioEmitente({ emitente: inicial, onFechar }: { emitente?: Emiten
   const [codigoTributacaoMunicipal, setCodigoTributacaoMunicipal] = useState(e?.codigoTributacaoMunicipal ?? "");
   const [codigoNbs, setCodigoNbs] = useState(e?.codigoNbs ?? "123011900");
   const [aliquota, setAliquota] = useState(e?.aliquotaSimples != null ? percentualParaCampo(e.aliquotaSimples) : "");
+  const campoPct = (v: number | null | undefined) => (v != null ? percentualParaCampo(v) : "");
+  const [tribFederal, setTribFederal] = useState(campoPct(e?.tribFederal));
+  const [tribEstadual, setTribEstadual] = useState(campoPct(e?.tribEstadual ?? (e ? null : 0)));
+  const [tribMunicipal, setTribMunicipal] = useState(campoPct(e?.tribMunicipal));
   const [descricaoModelo, setDescricaoModelo] = useState(e?.descricaoModelo ?? MODELO_PADRAO);
   const [medicoPadrao, setMedicoPadrao] = useState(e?.medicoPadrao ?? "");
   const [crmPadrao, setCrmPadrao] = useState(e?.crmPadrao ?? "");
@@ -97,10 +101,17 @@ function FormularioEmitente({ emitente: inicial, onFechar }: { emitente?: Emiten
       if (problema) throw new Error(problema);
       const aliq = aliquota.trim() ? lerNumeroBR(aliquota) : null;
       if (aliq !== null && Number.isNaN(aliq)) throw new Error("Alíquota do Simples inválida.");
+      const pct = (v: string, nome: string) => {
+        if (!v.trim()) return null;
+        const n = lerNumeroBR(v);
+        if (Number.isNaN(n)) throw new Error(`Tributos aproximados (${nome}) inválido.`);
+        return n;
+      };
+      const tribFed = pct(tribFederal, "federal"), tribEst = pct(tribEstadual, "estadual"), tribMun = pct(tribMunicipal, "municipal");
       const corpo = {
         cnpj, razaoSocial, nomeFantasia, inscricaoMunicipal, email, telefone, cep, logradouro, numero, complemento, bairro, municipio, uf, codigoMunicipio,
         opSimples: Number(opSimples), regimeApuracaoSn: opSimples === "3" ? Number(regimeApuracaoSn) : null, regimeEspecial: Number(regimeEspecial),
-        codigoTributacaoNacional, codigoTributacaoMunicipal, codigoNbs, aliquotaSimples: aliq, descricaoModelo, medicoPadrao, crmPadrao,
+        codigoTributacaoNacional, codigoTributacaoMunicipal, codigoNbs, aliquotaSimples: aliq, tribFederal: tribFed, tribEstadual: tribEst, tribMunicipal: tribMun, descricaoModelo, medicoPadrao, crmPadrao,
         ambiente, serieDps: Number(serieDps), status,
       };
       const salvo = emitente ? await api.patch<EmitenteNfse>(`/nfse/emitentes/${emitente.id}`, corpo) : await api.post<EmitenteNfse>("/nfse/emitentes", corpo);
@@ -231,11 +242,34 @@ function FormularioEmitente({ emitente: inicial, onFechar }: { emitente?: Emiten
             <Label htmlFor="em-nbs">Código NBS</Label>
             <Input id="em-nbs" inputMode="numeric" maxLength={13} placeholder="1.2301.19.00" value={codigoNbs} onChange={(v) => setCodigoNbs(v.target.value)} />
           </div>
-          <div>
-            <Label htmlFor="em-aliq">Alíquota do Simples (%)</Label>
-            <Input id="em-aliq" inputMode="decimal" maxLength={6} placeholder="6,00" value={aliquota} onChange={(v) => setAliquota(v.target.value)} />
-          </div>
+          {opSimples === "3" && (
+            <div>
+              <Label htmlFor="em-aliq">Alíquota do Simples (%)</Label>
+              <Input id="em-aliq" inputMode="decimal" maxLength={6} placeholder="6,00" value={aliquota} onChange={(v) => setAliquota(v.target.value)} />
+            </div>
+          )}
         </div>
+        {opSimples === "1" && (
+          <div className="space-y-2">
+            <p className="text-sm text-muted-foreground">
+              Tributos aproximados que vão impressos na nota (Lei 12.741). Use os mesmos percentuais das notas que a clínica já emite no Emissor Nacional.
+            </p>
+            <div className="grid gap-3 @2xl:grid-cols-3">
+              <div>
+                <Label htmlFor="em-tfed">Tributos federais (%)</Label>
+                <Input id="em-tfed" inputMode="decimal" maxLength={6} placeholder="13,45" value={tribFederal} onChange={(v) => setTribFederal(v.target.value)} />
+              </div>
+              <div>
+                <Label htmlFor="em-test">Tributos estaduais (%)</Label>
+                <Input id="em-test" inputMode="decimal" maxLength={6} placeholder="0,00" value={tribEstadual} onChange={(v) => setTribEstadual(v.target.value)} />
+              </div>
+              <div>
+                <Label htmlFor="em-tmun">Tributos municipais (%)</Label>
+                <Input id="em-tmun" inputMode="decimal" maxLength={6} placeholder="5,00" value={tribMunicipal} onChange={(v) => setTribMunicipal(v.target.value)} />
+              </div>
+            </div>
+          </div>
+        )}
       </SecaoFormulario>
 
       <SecaoFormulario titulo="Descrição das notas" descricao="Use {medico}, {crm} e {data}: o sistema troca pelo médico, CRM e data da consulta.">

@@ -26,7 +26,8 @@ type Ambiente = keyof typeof PORTAL;
 type LinhaEmitente = {
   id: string; empresa_id: string; cnpj: string; razao_social: string; codigo_municipio: string; op_simples: 1 | 2 | 3;
   regime_apuracao_sn: number | null; regime_especial: number; codigo_tributacao_nacional: string; codigo_tributacao_municipal: string | null;
-  codigo_nbs: string | null; aliquota_simples: number | null; ambiente: Ambiente; serie_dps: number; certificado_secret_id: string | null;
+  codigo_nbs: string | null; aliquota_simples: number | null;
+  trib_federal: number | null; trib_estadual: number | null; trib_municipal: number | null; ambiente: Ambiente; serie_dps: number; certificado_secret_id: string | null;
   certificado_validade: string | null; status: string;
 };
 
@@ -181,6 +182,7 @@ Deno.serve(async (req) => {
             cnpj: em.cnpj, codigoMunicipio: em.codigo_municipio, opSimples: em.op_simples, regimeApuracaoSn: em.regime_apuracao_sn,
             regimeEspecial: em.regime_especial, codigoTributacaoNacional: em.codigo_tributacao_nacional,
             codigoTributacaoMunicipal: em.codigo_tributacao_municipal, codigoNbs: em.codigo_nbs, aliquotaSimples: em.aliquota_simples === null ? null : Number(em.aliquota_simples),
+            tributos: { federal: em.trib_federal === null ? null : Number(em.trib_federal), estadual: em.trib_estadual === null ? null : Number(em.trib_estadual), municipal: em.trib_municipal === null ? null : Number(em.trib_municipal) },
           };
           let dps: { xml: string; id: string };
           try {

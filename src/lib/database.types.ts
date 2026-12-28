@@ -428,6 +428,9 @@ export type Database = {
       nfse_emitentes: {
         Row: {
           aliquota_simples: number | null
+          trib_estadual: number | null
+          trib_federal: number | null
+          trib_municipal: number | null
           ambiente: string
           bairro: string | null
           cep: string | null
@@ -467,6 +470,9 @@ export type Database = {
         }
         Insert: {
           aliquota_simples?: number | null
+          trib_estadual?: number | null
+          trib_federal?: number | null
+          trib_municipal?: number | null
           ambiente?: string
           bairro?: string | null
           cep?: string | null
@@ -506,6 +512,9 @@ export type Database = {
         }
         Update: {
           aliquota_simples?: number | null
+          trib_estadual?: number | null
+          trib_federal?: number | null
+          trib_municipal?: number | null
           ambiente?: string
           bairro?: string | null
           cep?: string | null

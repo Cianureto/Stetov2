@@ -283,6 +283,9 @@ export type EmitenteNfse = {
   codigoTributacaoMunicipal: string | null;
   codigoNbs: string | null;
   aliquotaSimples: number | null;
+  tribFederal: number | null;
+  tribEstadual: number | null;
+  tribMunicipal: number | null;
   descricaoModelo: string;
   medicoPadrao: string | null;
   crmPadrao: string | null;

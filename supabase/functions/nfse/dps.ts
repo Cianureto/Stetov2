@@ -6,7 +6,7 @@
 //  - série 1–49999 = aplicativo próprio (E0010); o site do Emissor Nacional usa outra faixa
 //  - regApTribSN só para ME/EPP (E0162/E0166); regEspTrib 0 para MEI e ME/EPP pelo SN (E0174/E0175)
 //  - pAliq: ME/EPP sem retenção não informa (E0625); MEI nunca (E0600)
-//  - totTrib: ME/EPP usa pTotTribSN; MEI indTotTrib=0; não optante informa valores (E0710–E0713)
+//  - totTrib: ME/EPP usa pTotTribSN; MEI indTotTrib=0; não optante informa pTotTrib (Fed/Est/Mun) (E0710–E0713)
 //  - dCompet ≤ dhEmi (E0015); texto só Latin-1 (TSString)
 
 export const NS_NFSE = "http://www.sped.fazenda.gov.br/nfse";
@@ -24,6 +24,8 @@ export type Emitente = {
   codigoTributacaoMunicipal?: string | null;
   codigoNbs?: string | null;
   aliquotaSimples?: number | null;
+  /** Só não optante: % aproximado dos tributos (Lei 12.741). */
+  tributos?: { federal: number | null; estadual: number | null; municipal: number | null } | null;
 };
 
 export type Tomador = {
@@ -118,7 +120,9 @@ export function validar(e: EntradaDps): string[] {
   if (![1, 2, 3].includes(em.opSimples)) p.push("Situação no Simples Nacional não definida.");
   if (em.opSimples === 3 && ![1, 2, 3].includes(Number(em.regimeApuracaoSn))) p.push("ME/EPP do Simples: informe o regime de apuração.");
   if (em.opSimples === 3 && !(Number(em.aliquotaSimples) >= 0 && em.aliquotaSimples !== null && em.aliquotaSimples !== undefined)) p.push("ME/EPP do Simples: informe a alíquota aproximada do Simples (%).");
-  if (em.opSimples === 1) p.push("Clínica fora do Simples ainda não é suportada (precisa dos valores aproximados de tributos).");
+  const pct = (v: unknown) => v !== null && v !== undefined && Number(v) >= 0 && Number(v) < 100;
+  if (em.opSimples === 1 && !(pct(em.tributos?.federal) && pct(em.tributos?.estadual) && pct(em.tributos?.municipal)))
+    p.push("Clínica fora do Simples: informe os tributos aproximados (%) federal, estadual e municipal.");
   if (!/^\d{6}$/.test(em.codigoTributacaoNacional)) p.push("Código de tributação nacional deve ter 6 dígitos.");
   if (em.codigoNbs && !/^\d{9}$/.test(em.codigoNbs)) p.push("Código NBS deve ter 9 dígitos.");
   if (!(e.serie >= 1 && e.serie <= 49999)) p.push("Série da DPS fora da faixa 1–49999.");
@@ -145,6 +149,10 @@ function enderecoTomador(t: Tomador) {
 
 function totTrib(em: Emitente) {
   if (em.opSimples === 3) return `<totTrib>${tag("pTotTribSN", dinheiro(Number(em.aliquotaSimples)))}</totTrib>`;
+  if (em.opSimples === 1) {
+    const t = em.tributos!;
+    return `<totTrib><pTotTrib>${tag("pTotTribFed", dinheiro(Number(t.federal)))}${tag("pTotTribEst", dinheiro(Number(t.estadual)))}${tag("pTotTribMun", dinheiro(Number(t.municipal)))}</pTotTrib></totTrib>`;
+  }
   return "<totTrib><indTotTrib>0</indTotTrib></totTrib>"; // MEI
 }
 

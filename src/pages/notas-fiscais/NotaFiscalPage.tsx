@@ -4,6 +4,7 @@ import { AlertCircle, Ban, ClipboardPaste, Download, RefreshCw } from "lucide-re
 import { api } from "@/api/client";
 import type { EmitenteNfse, NotaNfse, OpcaoApi, ResultadoEmissaoNfse, ResultadoEmMassa, TomadorNfse } from "@/api/types";
 import { BadgeAmbiente, BadgeSituacaoNota, baixarPdfNota, CampoCep } from "@/components/notas-fiscais/comum";
+import { PreviaNota } from "@/components/notas-fiscais/previa-nota";
 import { Button } from "@/components/ui/button";
 import { CampoMascara } from "@/components/ui/campo-mascara";
 import { CampoMoeda } from "@/components/ui/campo-moeda";
@@ -310,6 +311,17 @@ function FormularioNota({ nota, onFechar }: { nota?: NotaNfse; onFechar: () => v
           <Input id="nf-obs" maxLength={1000} value={observacao} onChange={(v) => setObservacao(v.target.value)} />
         </div>
       </SecaoFormulario>
+
+      {emitente && (
+        <PreviaNota
+          emitente={emitente}
+          tomador={{ documento: somenteDigitos(cpf), nome, email, cep, logradouro, numero, complemento, bairro, municipio, uf }}
+          enderecoVai={!!(codigoMunicipio && somenteDigitos(cep).length === 8 && logradouro.trim() && numero.trim() && bairro.trim())}
+          dataServico={dataServico}
+          valor={valor}
+          descricao={descricao}
+        />
+      )}
     </MolduraFormulario>
   );
 }

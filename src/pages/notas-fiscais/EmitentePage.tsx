@@ -18,32 +18,12 @@ import { useVoltar } from "@/hooks/useVoltar";
 import { formatarData, lerNumeroBR, percentualParaCampo } from "@/lib/format";
 import { lerComprovanteClinica, tributacaoSugerida } from "@/lib/importacao/comprovante-clinica";
 import { textoDoPdf } from "@/lib/importacao/pdf";
-import { buscarCep } from "@/lib/nfse";
+import { buscarCep, OPCOES_APURACAO, OPCOES_REGIME_ESPECIAL, OPCOES_SIMPLES } from "@/lib/nfse";
 import { formatarCep, formatarCnpj, validarCampos } from "@/lib/mascaras";
 import { toast } from "@/lib/toast";
 
 // Só exemplo no campo vazio: cada clínica informa o próprio texto (nem toda clínica é médica).
 const EXEMPLO_MODELO = "Ex.: REFERENTE A CONSULTA MEDICA PRESTADA POR {medico} / CRM: {crm} DATA DA CONSULTA: {data}";
-
-const OPCOES_SIMPLES = [
-  { valor: "3", rotulo: "Simples Nacional — ME/EPP" },
-  { valor: "2", rotulo: "Simples Nacional — MEI" },
-  { valor: "1", rotulo: "Não optante (Lucro Presumido/Real)" },
-];
-const OPCOES_APURACAO = [
-  { valor: "1", rotulo: "Federais e ISS pelo Simples Nacional" },
-  { valor: "2", rotulo: "Federais pelo Simples; ISS fora do Simples" },
-  { valor: "3", rotulo: "Federais e ISS fora do Simples" },
-];
-const OPCOES_REGIME_ESPECIAL = [
-  { valor: "0", rotulo: "Nenhum" },
-  { valor: "1", rotulo: "Ato cooperado (cooperativa)" },
-  { valor: "2", rotulo: "Estimativa" },
-  { valor: "3", rotulo: "Microempresa municipal" },
-  { valor: "4", rotulo: "Notário ou registrador" },
-  { valor: "5", rotulo: "Profissional autônomo" },
-  { valor: "6", rotulo: "Sociedade de profissionais" },
-];
 
 /** /notas-fiscais/clinicas/nova e /notas-fiscais/clinicas/:id */
 export default function EmitentePage() {

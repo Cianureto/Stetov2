@@ -181,6 +181,27 @@ export function montarDescricao(modelo: string, { medico, crm, data }: { medico:
     .toUpperCase();
 }
 
+// Regime tributário da clínica: tela da clínica e prévia da nota.
+export const OPCOES_SIMPLES = [
+  { valor: "3", rotulo: "Simples Nacional — ME/EPP" },
+  { valor: "2", rotulo: "Simples Nacional — MEI" },
+  { valor: "1", rotulo: "Não optante (Lucro Presumido/Real)" },
+];
+export const OPCOES_APURACAO = [
+  { valor: "1", rotulo: "Federais e ISS pelo Simples Nacional" },
+  { valor: "2", rotulo: "Federais pelo Simples; ISS fora do Simples" },
+  { valor: "3", rotulo: "Federais e ISS fora do Simples" },
+];
+export const OPCOES_REGIME_ESPECIAL = [
+  { valor: "0", rotulo: "Nenhum" },
+  { valor: "1", rotulo: "Ato cooperado (cooperativa)" },
+  { valor: "2", rotulo: "Estimativa" },
+  { valor: "3", rotulo: "Microempresa municipal" },
+  { valor: "4", rotulo: "Notário ou registrador" },
+  { valor: "5", rotulo: "Profissional autônomo" },
+  { valor: "6", rotulo: "Sociedade de profissionais" },
+];
+
 /** Confirmação de "Marcar como cancelada" (lista e tela da nota). */
 export const AVISO_CANCELADA = "Use só depois de cancelar a nota no Portal Nacional: aqui muda apenas a situação no Steto. Ela sai do faturamento, e não dá para desfazer.";
 

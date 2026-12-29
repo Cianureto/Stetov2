@@ -22,7 +22,8 @@ import { buscarCep } from "@/lib/nfse";
 import { formatarCep, formatarCnpj, validarCampos } from "@/lib/mascaras";
 import { toast } from "@/lib/toast";
 
-const MODELO_PADRAO = "REFERENTE A CONSULTA MEDICA PRESTADA POR {medico} / CRM: {crm} DATA DA CONSULTA: {data}";
+// Só exemplo no campo vazio: cada clínica informa o próprio texto (nem toda clínica é médica).
+const EXEMPLO_MODELO = "Ex.: REFERENTE A CONSULTA MEDICA PRESTADA POR {medico} / CRM: {crm} DATA DA CONSULTA: {data}";
 
 const OPCOES_SIMPLES = [
   { valor: "3", rotulo: "Simples Nacional — ME/EPP" },
@@ -85,7 +86,7 @@ function FormularioEmitente({ emitente: inicial, onFechar }: { emitente?: Emiten
   const [tribFederal, setTribFederal] = useState(campoPct(e?.tribFederal));
   const [tribEstadual, setTribEstadual] = useState(campoPct(e?.tribEstadual ?? (e ? null : 0)));
   const [tribMunicipal, setTribMunicipal] = useState(campoPct(e?.tribMunicipal));
-  const [descricaoModelo, setDescricaoModelo] = useState(e?.descricaoModelo ?? MODELO_PADRAO);
+  const [descricaoModelo, setDescricaoModelo] = useState(e?.descricaoModelo ?? "");
   const [medicoPadrao, setMedicoPadrao] = useState(e?.medicoPadrao ?? "");
   const [crmPadrao, setCrmPadrao] = useState(e?.crmPadrao ?? "");
   const [ambiente, setAmbiente] = useState<EmitenteNfse["ambiente"]>(e?.ambiente ?? "homologacao");
@@ -324,7 +325,7 @@ function FormularioEmitente({ emitente: inicial, onFechar }: { emitente?: Emiten
       <SecaoFormulario titulo="Descrição das notas" descricao="Use {medico}, {crm} e {data}: o sistema troca pelo médico, CRM e data da consulta.">
         <div>
           <Label htmlFor="em-modelo">Modelo da descrição</Label>
-          <Textarea id="em-modelo" required rows={3} maxLength={1000} value={descricaoModelo} onChange={(v) => setDescricaoModelo(v.target.value)} />
+          <Textarea id="em-modelo" required rows={3} maxLength={1000} placeholder={EXEMPLO_MODELO} value={descricaoModelo} onChange={(v) => setDescricaoModelo(v.target.value)} />
         </div>
         <div className="grid gap-3 @2xl:grid-cols-[minmax(0,1fr)_12rem]">
           <div>

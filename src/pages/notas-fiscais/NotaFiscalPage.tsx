@@ -70,11 +70,15 @@ function FormularioNota({ nota, onFechar }: { nota?: NotaNfse; onFechar: () => v
     if (!emitenteId && opcoes.dados?.length === 1) setEmitenteId(opcoes.dados[0].valor);
   }, [emitenteId, opcoes.dados]);
 
-  // Médico e CRM padrão da clínica (nota nova).
+  // Médico e CRM padrão da clínica (nota nova). Ao trocar de clínica, o padrão da anterior sai; o que foi digitado fica.
+  const padraoAplicado = useRef({ medico: "", crm: "" });
   useEffect(() => {
     if (!emitente || nota) return;
-    setMedico((m) => m || emitente.medicoPadrao || "");
-    setCrm((c) => c || emitente.crmPadrao || "");
+    const anterior = padraoAplicado.current;
+    const novo = { medico: emitente.medicoPadrao ?? "", crm: emitente.crmPadrao ?? "" };
+    padraoAplicado.current = novo;
+    setMedico((m) => (!m || m === anterior.medico ? novo.medico : m));
+    setCrm((c) => (!c || c === anterior.crm ? novo.crm : c));
   }, [emitente, nota]);
 
   useEffect(() => {

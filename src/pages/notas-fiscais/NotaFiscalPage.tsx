@@ -20,7 +20,8 @@ import { usePermissao } from "@/hooks/usePermissao";
 import { useVoltar } from "@/hooks/useVoltar";
 import { formatarData, formatarMoeda } from "@/lib/format";
 import { cpfValido, formatarCep, formatarCnpj, formatarCpf, somenteDigitos } from "@/lib/mascaras";
-import { AVISO_CANCELADA, lerPedidoWhatsApp, montarDescricao } from "@/lib/nfse";
+import { acharMedico, AVISO_CANCELADA, lerPedidoWhatsApp, matrizColada, montarDescricao, pacienteDaObservacao } from "@/lib/nfse";
+import { fichasDaMatriz } from "@/lib/importacao/fichas-notas";
 import { mensagemErro } from "@/lib/erros";
 import { toast } from "@/lib/toast";
 
@@ -59,6 +60,8 @@ function FormularioNota({ nota, onFechar }: { nota?: NotaNfse; onFechar: () => v
   const [valor, setValor] = useState(nota?.valor ?? 0);
   const [medico, setMedico] = useState("");
   const [crm, setCrm] = useState("");
+  // Paciente quando não é quem paga, e local: só entram na descrição (se o modelo da clínica usar).
+  const [atendido, setAtendido] = useState(() => pacienteDaObservacao(nota?.observacao ?? ""));
   const [descricao, setDescricao] = useState(nota?.descricao ?? "");
   // Nota nova: a descrição acompanha médico/CRM/data até a pessoa editá-la à mão.
   const [descricaoAutomatica, setDescricaoAutomatica] = useState(!nota);
@@ -85,8 +88,21 @@ function FormularioNota({ nota, onFechar }: { nota?: NotaNfse; onFechar: () => v
   }, [emitente, nota]);
 
   useEffect(() => {
-    if (descricaoAutomatica && emitente) setDescricao(montarDescricao(emitente.descricaoModelo, { medico, crm, data: dataServico }));
-  }, [descricaoAutomatica, emitente, medico, crm, dataServico]);
+    if (descricaoAutomatica && emitente) setDescricao(montarDescricao(emitente.descricaoModelo, {
+      medico, crm, data: dataServico, local: atendido.local,
+      paciente: atendido.paciente || nome, cpfPaciente: somenteDigitos(atendido.paciente ? atendido.cpfPaciente : cpf),
+    }));
+  }, [descricaoAutomatica, emitente, medico, crm, dataServico, atendido, nome, cpf]);
+
+  /** "DRA LENORA" vira o nome completo e o CRM da lista de médicos da clínica. */
+  function completarMedico(curto: string) {
+    const m = acharMedico(emitente?.medicos ?? null, curto);
+    if (m) {
+      setMedico(m.nome);
+      if (m.crm) setCrm(m.crm);
+    }
+    return !!m;
+  }
 
   function preencherEndereco(tm: Pick<TomadorNfse, "cep" | "logradouro" | "numero" | "complemento" | "bairro" | "municipio" | "uf" | "codigoMunicipio">) {
     setCep(tm.cep ? formatarCep(tm.cep) : "");
@@ -113,13 +129,16 @@ function FormularioNota({ nota, onFechar }: { nota?: NotaNfse; onFechar: () => v
   }
 
   async function colarPedido() {
+    if (fichasDaMatriz(matrizColada(colado)).length > 1)
+      return toast.warning("Tem mais de uma nota no texto", { description: "Use Notas fiscais > Importar planilha e cole lá: cada ficha vira uma nota." });
     const { pedido: p, reconhecidos } = lerPedidoWhatsApp(colado);
     if (!reconhecidos) return toast.warning("Não reconheci o pedido", { description: "Use o modelo: uma informação por linha, como \"Valor: 350,00\"." });
     if (p.data) setDataServico(p.data);
     if (p.valor) setValor(p.valor);
     if (p.nome) setNome(p.nome);
     if (p.email) setEmail(p.email);
-    if (p.medico) {
+    setAtendido({ paciente: p.paciente, cpfPaciente: p.cpfPaciente, local: p.local });
+    if (p.medico && !completarMedico(p.medico)) {
       setMedico(p.medico);
       // Outro médico: o CRM padrão não vale para ele.
       if (emitente?.medicoPadrao && !p.medico.toLowerCase().includes(emitente.medicoPadrao.toLowerCase().replace(/^dra?\.?\s*/, ""))) setCrm("");
@@ -288,13 +307,29 @@ function FormularioNota({ nota, onFechar }: { nota?: NotaNfse; onFechar: () => v
         <div className="grid gap-3 @2xl:grid-cols-[minmax(0,1fr)_12rem]">
           <div>
             <Label htmlFor="nf-medico">Médico(a)</Label>
-            <Input id="nf-medico" maxLength={200} value={medico} onChange={(v) => setMedico(v.target.value)} />
+            <Input id="nf-medico" maxLength={200} value={medico} onChange={(v) => setMedico(v.target.value)} onBlur={() => completarMedico(medico)} />
           </div>
           <div>
             <Label htmlFor="nf-crm">CRM</Label>
             <Input id="nf-crm" maxLength={30} value={crm} onChange={(v) => setCrm(v.target.value)} />
           </div>
         </div>
+        {/\{(local|paciente|cpf_paciente)\}/i.test(emitente?.descricaoModelo ?? "") && (
+          <div className="grid gap-3 @2xl:grid-cols-[minmax(0,1fr)_12rem_12rem]">
+            <div>
+              <Label htmlFor="nf-paciente">Paciente (se não for quem paga)</Label>
+              <Input id="nf-paciente" maxLength={200} placeholder={nome} value={atendido.paciente} onChange={(v) => setAtendido({ ...atendido, paciente: v.target.value })} />
+            </div>
+            <div>
+              <Label htmlFor="nf-cpf-paciente">CPF do paciente</Label>
+              <CampoMascara id="nf-cpf-paciente" tipo="cpf" rotulo="o CPF do paciente" valor={formatarCpf(atendido.cpfPaciente)} onChange={(v) => setAtendido({ ...atendido, cpfPaciente: somenteDigitos(v) })} />
+            </div>
+            <div>
+              <Label htmlFor="nf-local">Local</Label>
+              <Input id="nf-local" maxLength={60} placeholder="Ambulatorial" value={atendido.local} onChange={(v) => setAtendido({ ...atendido, local: v.target.value })} />
+            </div>
+          </div>
+        )}
         <div>
           <div className="flex items-end justify-between gap-2">
             <Label htmlFor="nf-desc">Descrição do serviço</Label>

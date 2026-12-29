@@ -14,32 +14,44 @@ import { useAcao } from "@/hooks/useAcao";
 import { useDadosApi } from "@/hooks/useDadosApi";
 import { useVoltar } from "@/hooks/useVoltar";
 import { deMatriz, lerPlanilha } from "@/lib/importacao/arquivo";
+import { fichasDaMatriz } from "@/lib/importacao/fichas-notas";
 import { formatarData, formatarMoeda } from "@/lib/format";
 import { formatarCpf } from "@/lib/mascaras";
-import { buscarCep, ehLinhaDeTotal, faltasDoPedido, matrizColada, montarDescricao, pedidoDaLinha, type PedidoNota } from "@/lib/nfse";
+import { acharMedico, buscarCep, ehLinhaDeTotal, faltasDoPedido, matrizColada, montarDescricao, pedidoDaLinha, type PedidoNota } from "@/lib/nfse";
 import { normalizarBusca } from "@/lib/busca";
 import { toast } from "@/lib/toast";
 import { mensagemErro } from "@/lib/erros";
 
 const MODELO = "/modelos/modelo-notas-fiscais-nfse.xlsx";
 
-type Linha = { pedido: PedidoNota; numeroLinha: number };
+/** `onde`: número da linha ou, na planilha em fichas, a célula onde a ficha começa. */
+type Linha = { pedido: PedidoNota; onde: string };
+type Aba = { nome: string; linhas: Linha[] };
 
 const hoje = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
 
-/** Lê a aba "Notas" do modelo (ou a primeira aba com coluna de CPF). */
-async function lerArquivo(arquivo: File): Promise<Record<string, unknown>[]> {
+const daTabela = (brutas: Record<string, unknown>[]): Linha[] =>
+  brutas
+    .map((l, i) => ({ pedido: pedidoDaLinha(l), onde: String(i + 2) }))
+    // Linha de exemplo do modelo, linha de TOTAL e linhas só com formatação ficam de fora.
+    .filter(({ pedido: p }) => (p.nome || p.cpf || p.valor) && !ehLinhaDeTotal(p));
+const dasFichas = (matriz: unknown[][]): Linha[] => fichasDaMatriz(matriz).map((f) => ({ pedido: f.pedido, onde: f.celula }));
+
+/** Abas em fichas ("Paciente: / CPF: ..."); senão, a aba "Notas" do modelo (ou a primeira com coluna de CPF). */
+async function lerArquivo(arquivo: File): Promise<Aba[]> {
   const nome = arquivo.name.toLowerCase();
   if (nome.endsWith(".xlsx")) {
     const { default: lerXlsx } = await import("read-excel-file/browser");
     const abas = await lerXlsx(arquivo);
+    const emFichas = abas.map((a) => ({ nome: a.sheet, linhas: dasFichas(a.data as unknown[][]) })).filter((a) => a.linhas.length);
+    if (emFichas.length) return emFichas;
     const temCpf = (dados: unknown[][]) => dados.slice(0, 5).some((l) => l.some((c) => /cpf/i.test(String(c ?? ""))));
     const aba = abas.find((a) => normalizarBusca(a.sheet) === "notas") ?? abas.find((a) => temCpf(a.data as unknown[][]));
     if (!aba) throw new Error("Não achei a aba \"Notas\" nem uma coluna de CPF na planilha. Use o modelo.");
-    return deMatriz(aba.data as unknown[][]).linhas;
+    return [{ nome: aba.sheet, linhas: daTabela(deMatriz(aba.data as unknown[][]).linhas) }];
   }
   if (nome.endsWith(".csv")) {
-    return (await lerPlanilha(arquivo)).linhas;
+    return [{ nome: arquivo.name, linhas: daTabela((await lerPlanilha(arquivo)).linhas) }];
   }
   throw new Error("Use o arquivo .xlsx do modelo (ou .csv).");
 }
@@ -53,6 +65,7 @@ export default function ImportarNotasFiscaisPage() {
   const emitente = useDadosApi<EmitenteNfse>(emitenteId ? `/nfse/emitentes/${emitenteId}` : null).dados;
   const entrada = useRef<HTMLInputElement>(null);
   const [nomeArquivo, setNomeArquivo] = useState("");
+  const [abas, setAbas] = useState<Aba[]>([]);
   const [linhas, setLinhas] = useState<Linha[] | null>(null);
   const [colado, setColado] = useState("");
   // Para planilhas sem coluna de data: vale para as linhas sem data.
@@ -61,17 +74,16 @@ export default function ImportarNotasFiscaisPage() {
   const leitura = useAcao("Não foi possível ler a planilha.");
   const criacao = useAcao("Não foi possível criar as notas.");
 
-  function carregar(brutas: Record<string, unknown>[]) {
-    const lidas = brutas
-      .map((l, i) => ({ pedido: pedidoDaLinha(l), numeroLinha: i + 2 }))
-      // Linha de exemplo do modelo, linha de TOTAL e linhas só com formatação ficam de fora.
-      .filter(({ pedido: p }) => (p.nome || p.cpf || p.valor) && !ehLinhaDeTotal(p));
-    if (!lidas.length) throw new Error("Não achei nenhuma nota. Confira se a primeira linha tem os títulos das colunas (Cliente, CPF, Total...).");
-    setLinhas(lidas);
+  function carregar(lidas: Aba[]) {
+    if (!lidas.some((a) => a.linhas.length)) throw new Error("Não achei nenhuma nota. Confira se a primeira linha tem os títulos das colunas (Cliente, CPF, Total...).");
+    setAbas(lidas);
+    // Mais de uma aba com notas (uma por quinzena, por exemplo): a pessoa escolhe, para não emitir as antigas de novo.
+    if (lidas.length === 1) setLinhas(lidas[0].linhas);
   }
 
   async function escolher(arquivo: File | undefined) {
     setLinhas(null);
+    setAbas([]);
     if (!arquivo) return;
     setNomeArquivo(arquivo.name);
     await leitura.executar(async () => carregar(await lerArquivo(arquivo)));
@@ -79,17 +91,24 @@ export default function ImportarNotasFiscaisPage() {
 
   async function lerColado() {
     setLinhas(null);
+    setAbas([]);
     setNomeArquivo("");
-    await leitura.executar(async () => carregar(deMatriz(matrizColada(colado)).linhas));
+    await leitura.executar(async () => {
+      const matriz = matrizColada(colado);
+      const fichas = dasFichas(matriz);
+      carregar([{ nome: "", linhas: fichas.length ? fichas : daTabela(deMatriz(matriz).linhas) }]);
+    });
   }
 
   // Data padrão entra só nas linhas sem data.
   const conferidas = useMemo(
     () => (linhas ?? []).map((l) => {
       const pedido = l.pedido.data || !dataPadrao ? l.pedido : { ...l.pedido, data: dataPadrao };
-      return { ...l, pedido, faltas: faltasDoPedido(pedido) };
+      // Clínica com lista de médicos: avisa quando o nome da planilha não bate com um só.
+      const semMedico = !!emitente?.medicos && !!pedido.medico && !acharMedico(emitente.medicos, pedido.medico);
+      return { ...l, pedido, semMedico, faltas: faltasDoPedido(pedido) };
     }),
-    [linhas, dataPadrao],
+    [linhas, dataPadrao, emitente],
   );
   const validas = conferidas.filter((l) => !l.faltas.length);
   const semData = linhas?.filter((l) => !l.pedido.data).length ?? 0;
@@ -121,9 +140,10 @@ export default function ImportarNotasFiscaisPage() {
       const padrao = normalizarBusca(emitente.medicoPadrao ?? "").replace(/^dra?\.?\s*/, "");
       const notas = validas.map(({ pedido: p }) => {
         const e = enderecos.get(p.cep);
-        const medico = p.medico || emitente.medicoPadrao || "";
+        const cadastrado = acharMedico(emitente.medicos, p.medico);
+        const medico = cadastrado?.nome || p.medico || emitente.medicoPadrao || "";
         // CRM padrão só para o médico padrão; outro médico sai sem CRM na descrição.
-        const crm = !p.medico || (padrao && normalizarBusca(p.medico).includes(padrao)) ? emitente.crmPadrao ?? "" : "";
+        const crm = cadastrado?.crm ? cadastrado.crm : !p.medico || (padrao && normalizarBusca(p.medico).includes(padrao)) ? emitente.crmPadrao ?? "" : "";
         return {
           emitenteId: emitente.id,
           tomador: {
@@ -131,7 +151,9 @@ export default function ImportarNotasFiscaisPage() {
             logradouro: p.logradouro || e?.logradouro || null, bairro: p.bairro || e?.bairro || null,
             municipio: e?.cidade || p.cidade || null, uf: e?.uf || p.uf || null, codigoMunicipio: e?.codigoMunicipio ?? null,
           },
-          dataServico: p.data, valor: p.valor, descricao: montarDescricao(emitente.descricaoModelo, { medico, crm, data: p.data }),
+          dataServico: p.data, valor: p.valor, descricao: montarDescricao(emitente.descricaoModelo, {
+            medico, crm, data: p.data, local: p.local, paciente: p.paciente || p.nome, cpfPaciente: p.paciente ? p.cpfPaciente : p.cpf,
+          }),
           observacao: p.observacao || null, origem: "planilha", status: emitir ? "pronta" : "rascunho",
         };
       });
@@ -143,7 +165,7 @@ export default function ImportarNotasFiscaisPage() {
         const r = await api.post<{ feitas: number; ids: string[]; falhas: { linha: number; erro: string }[] }>("/nfse/notas/lote", { notas: notas.slice(i, i + 100) });
         feitas += r.feitas;
         ids.push(...r.ids);
-        falhas.push(...r.falhas.map((f) => `Linha ${validas[i + f.linha].numeroLinha}: ${f.erro}`));
+        falhas.push(...r.falhas.map((f) => `Linha ${validas[i + f.linha].onde}: ${f.erro}`));
       }
       if (!emitir) {
         setProgresso("");
@@ -187,7 +209,7 @@ export default function ImportarNotasFiscaisPage() {
     <MolduraFormulario
       rotulo="Notas fiscais"
       titulo="Importar planilha de notas"
-      descricao="Envie a planilha da clínica (o modelo ou a dela, com Cliente, CPF e Total) ou cole as linhas. Cada linha vira um rascunho."
+      descricao="Envie a planilha da clínica (o modelo, uma tabela com Cliente, CPF e Total ou fichas com Paciente, CPF e Valor) ou cole as linhas. Cada nota vira um rascunho."
       largura="lg"
       onFechar={voltar}
       erro={leitura.erro ?? criacao.erro}
@@ -219,6 +241,12 @@ export default function ImportarNotasFiscaisPage() {
             </button>
           </div>
         </div>
+        {abas.length > 1 && (
+          <div className="max-w-xs">
+            <Label htmlFor="imp-aba">Aba da planilha ({abas.length} têm notas)</Label>
+            <Seletor id="imp-aba" rotulo="Aba da planilha" valor={String(abas.findIndex((a) => a.linhas === linhas))} onChange={(v) => setLinhas(abas[Number(v)]?.linhas ?? null)} opcoes={abas.map((a, i) => ({ valor: String(i), rotulo: a.nome, descricao: `${a.linhas.length} ${a.linhas.length === 1 ? "nota" : "notas"}` }))} />
+          </div>
+        )}
         <div>
           <Label htmlFor="imp-colar">Ou cole as linhas copiadas da planilha (com a linha dos títulos)</Label>
           <Textarea id="imp-colar" rows={4} value={colado} onChange={(e) => setColado(e.target.value)} placeholder={"Cliente\tCPF/CNPJ\tTotal\tCEP\tNúmero\nMARIA EXEMPLO\t111.444.777-35\tR$ 350,00\t60000-000\t123"} />
@@ -247,7 +275,7 @@ export default function ImportarNotasFiscaisPage() {
               <thead className="sticky top-0 bg-tinta-25 text-left text-xs text-foreground-muted">
                 <tr>
                   <th className="px-3 py-2 font-medium">Linha</th>
-                  <th className="px-3 py-2 font-medium">Paciente</th>
+                  <th className="px-3 py-2 font-medium">Quem paga</th>
                   <th className="px-3 py-2 font-medium">Consulta</th>
                   <th className="px-3 py-2 text-right font-medium">Valor</th>
                   <th className="px-3 py-2 font-medium">Situação</th>
@@ -255,16 +283,17 @@ export default function ImportarNotasFiscaisPage() {
               </thead>
               <tbody className="divide-y divide-borda">
                 {conferidas.map((l) => (
-                  <tr key={l.numeroLinha}>
-                    <td className="px-3 py-2 tabular-nums text-foreground-muted">{l.numeroLinha}</td>
+                  <tr key={l.onde}>
+                    <td className="px-3 py-2 tabular-nums text-foreground-muted">{l.onde}</td>
                     <td className="px-3 py-2">
                       <div className="font-medium">{l.pedido.nome || "—"}</div>
                       <div className="text-xs tabular-nums text-foreground-muted">{l.pedido.cpf.length === 11 ? formatarCpf(l.pedido.cpf) : l.pedido.cpf || "sem CPF"}</div>
+                      {l.pedido.paciente && <div className="text-xs text-foreground-muted">Paciente: {l.pedido.paciente}</div>}
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">{l.pedido.data ? formatarData(l.pedido.data) : "—"}</td>
                     <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">{l.pedido.valor ? formatarMoeda(l.pedido.valor) : "—"}</td>
                     <td className="px-3 py-2 text-xs">
-                      {l.faltas.length ? <span className="text-[var(--danger)]">Falta: {l.faltas.join(", ")}</span> : <span className="text-[var(--sucesso)]">OK</span>}
+                      {l.faltas.length ? <span className="text-[var(--danger)]">Falta: {l.faltas.join(", ")}</span> : l.semMedico ? <span className="text-[var(--aviso)]">Sem CRM: {l.pedido.medico} não está na lista de médicos da clínica</span> : <span className="text-[var(--sucesso)]">OK</span>}
                     </td>
                   </tr>
                 ))}

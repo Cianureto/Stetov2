@@ -447,6 +447,7 @@ export type Database = {
           complemento: string | null
           created_at: string
           crm_padrao: string | null
+          medicos: string | null
           descricao_modelo: string
           email: string | null
           empresa_id: string
@@ -491,6 +492,7 @@ export type Database = {
           complemento?: string | null
           created_at?: string
           crm_padrao?: string | null
+          medicos?: string | null
           descricao_modelo?: string
           email?: string | null
           empresa_id?: string
@@ -535,6 +537,7 @@ export type Database = {
           complemento?: string | null
           created_at?: string
           crm_padrao?: string | null
+          medicos?: string | null
           descricao_modelo?: string
           email?: string | null
           empresa_id?: string

@@ -71,6 +71,7 @@ function FormularioEmitente({ emitente: inicial, onFechar }: { emitente?: Emiten
   const [descricaoModelo, setDescricaoModelo] = useState(e?.descricaoModelo ?? "");
   const [medicoPadrao, setMedicoPadrao] = useState(e?.medicoPadrao ?? "");
   const [crmPadrao, setCrmPadrao] = useState(e?.crmPadrao ?? "");
+  const [medicos, setMedicos] = useState(e?.medicos ?? "");
   const [ambiente, setAmbiente] = useState<EmitenteNfse["ambiente"]>(e?.ambiente ?? "homologacao");
   const [serieDps, setSerieDps] = useState(String(e?.serieDps ?? 1));
   const [status, setStatus] = useState<EmitenteNfse["status"]>(e?.status ?? "ativo");
@@ -130,7 +131,7 @@ function FormularioEmitente({ emitente: inicial, onFechar }: { emitente?: Emiten
       const corpo = {
         cnpj, razaoSocial, nomeFantasia, inscricaoMunicipal, email, telefone, cep, logradouro, numero, complemento, bairro, municipio, uf, codigoMunicipio,
         opSimples: Number(opSimples), regimeApuracaoSn: opSimples === "3" ? Number(regimeApuracaoSn) : null, regimeEspecial: Number(regimeEspecial),
-        codigoTributacaoNacional, codigoTributacaoMunicipal, codigoNbs, classificacaoIbsCbs, indicadorOperacao, aliquotaSimples: aliq, tribFederal: tribFed, tribEstadual: tribEst, tribMunicipal: tribMun, descricaoModelo, medicoPadrao, crmPadrao,
+        codigoTributacaoNacional, codigoTributacaoMunicipal, codigoNbs, classificacaoIbsCbs, indicadorOperacao, aliquotaSimples: aliq, tribFederal: tribFed, tribEstadual: tribEst, tribMunicipal: tribMun, descricaoModelo, medicoPadrao, crmPadrao, medicos,
         ambiente, serieDps: Number(serieDps), status,
       };
       const salvo = emitente ? await api.patch<EmitenteNfse>(`/nfse/emitentes/${emitente.id}`, corpo) : await api.post<EmitenteNfse>("/nfse/emitentes", corpo);
@@ -319,7 +320,7 @@ function FormularioEmitente({ emitente: inicial, onFechar }: { emitente?: Emiten
         )}
       </SecaoFormulario>
 
-      <SecaoFormulario titulo="Descrição das notas" descricao="Use {medico}, {crm} e {data}: o sistema troca pelo médico, CRM e data da consulta.">
+      <SecaoFormulario titulo="Descrição das notas" descricao="O sistema troca {medico}, {crm}, {data}, {local}, {paciente} e {cpf_paciente} pelos dados de cada nota.">
         <div>
           <Label htmlFor="em-modelo">Modelo da descrição</Label>
           <Textarea id="em-modelo" required rows={3} maxLength={1000} placeholder={EXEMPLO_MODELO} value={descricaoModelo} onChange={(v) => setDescricaoModelo(v.target.value)} />
@@ -333,6 +334,11 @@ function FormularioEmitente({ emitente: inicial, onFechar }: { emitente?: Emiten
             <Label htmlFor="em-crm">CRM padrão</Label>
             <Input id="em-crm" maxLength={30} value={crmPadrao} onChange={(v) => setCrmPadrao(v.target.value)} />
           </div>
+        </div>
+        <div>
+          <Label htmlFor="em-medicos">Médicos da clínica (opcional, um por linha)</Label>
+          <Textarea id="em-medicos" rows={4} maxLength={5000} placeholder={"Dra. Nome Completo, CRM 0000-CE\nDr. Outro Nome, CRM 0000-CE"} value={medicos} onChange={(v) => setMedicos(v.target.value)} />
+          <p className="mt-1 text-xs text-foreground-muted">Se o pedido trouxer só "Dra. Nome", a nota sai com o nome completo e o CRM desta lista.</p>
         </div>
       </SecaoFormulario>
 

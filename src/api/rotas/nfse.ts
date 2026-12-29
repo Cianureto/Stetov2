@@ -45,6 +45,7 @@ const emitenteParaResposta = (e: Tables<"nfse_emitentes">): EmitenteNfse => ({
   descricaoModelo: e.descricao_modelo,
   medicoPadrao: e.medico_padrao,
   crmPadrao: e.crm_padrao,
+  medicos: e.medicos,
   ambiente: e.ambiente as EmitenteNfse["ambiente"],
   serieDps: e.serie_dps,
   certificado: e.certificado_validade ? { titular: e.certificado_titular, validade: e.certificado_validade, enviadoEm: e.certificado_enviado_em } : null,
@@ -85,6 +86,7 @@ const emitenteSchema = z.object({
   descricaoModelo: z.string().trim().min(5, "Informe o modelo da descrição.").max(1000),
   medicoPadrao: opcional(200),
   crmPadrao: opcional(30),
+  medicos: opcional(5000),
   ambiente: z.enum(["homologacao", "producao"]),
   serieDps: z.number().int().min(1).max(49999),
   status: z.enum(["ativo", "inativo"]),
@@ -104,7 +106,7 @@ const emitenteParaBanco = (d: z.infer<typeof emitenteSchema>) => ({
   municipio: d.municipio, uf: d.uf, op_simples: d.opSimples, regime_apuracao_sn: d.opSimples === 3 ? d.regimeApuracaoSn : null,
   regime_especial: d.regimeEspecial, codigo_tributacao_nacional: d.codigoTributacaoNacional, codigo_tributacao_municipal: d.codigoTributacaoMunicipal,
   codigo_nbs: d.codigoNbs, classificacao_ibs_cbs: d.classificacaoIbsCbs, indicador_operacao: d.indicadorOperacao, aliquota_simples: d.opSimples === 3 ? d.aliquotaSimples : null,
-  trib_federal: d.opSimples === 1 ? d.tribFederal : null, trib_estadual: d.opSimples === 1 ? d.tribEstadual : null, trib_municipal: d.opSimples === 1 ? d.tribMunicipal : null, descricao_modelo: d.descricaoModelo, medico_padrao: d.medicoPadrao, crm_padrao: d.crmPadrao,
+  trib_federal: d.opSimples === 1 ? d.tribFederal : null, trib_estadual: d.opSimples === 1 ? d.tribEstadual : null, trib_municipal: d.opSimples === 1 ? d.tribMunicipal : null, descricao_modelo: d.descricaoModelo, medico_padrao: d.medicoPadrao, crm_padrao: d.crmPadrao, medicos: d.medicos,
   ambiente: d.ambiente, serie_dps: d.serieDps, status: d.status,
 });
 
@@ -323,8 +325,13 @@ async function guardarTomador(d: DadosNota): Promise<string | null> {
   const { data, error } = await supabase
     .from("nfse_tomadores")
     .upsert({
-      emitente_id: d.emitenteId, documento: t.documento, nome: t.nome, email: t.email, cep: t.cep, logradouro: t.logradouro, numero: t.numero,
-      complemento: t.complemento, bairro: t.bairro, codigo_municipio: t.codigoMunicipio, municipio: t.municipio, uf: t.uf,
+      emitente_id: d.emitenteId, documento: t.documento, nome: t.nome,
+      // Pedido sem e-mail ou sem CEP não apaga o que já estava guardado.
+      ...(t.email && { email: t.email }),
+      ...(t.cep && {
+        cep: t.cep, logradouro: t.logradouro, numero: t.numero, complemento: t.complemento, bairro: t.bairro,
+        codigo_municipio: t.codigoMunicipio, municipio: t.municipio, uf: t.uf,
+      }),
     }, { onConflict: "emitente_id,documento" })
     .select("id")
     .single();

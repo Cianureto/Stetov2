@@ -291,6 +291,8 @@ export type EmitenteNfse = {
   descricaoModelo: string;
   medicoPadrao: string | null;
   crmPadrao: string | null;
+  /** Um por linha: "Dra. Nome Completo, CRM 0000-CE". */
+  medicos: string | null;
   ambiente: AmbienteNfse;
   serieDps: number;
   certificado: { titular: string | null; validade: string | null; enviadoEm: string | null } | null;

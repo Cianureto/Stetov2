@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deMatriz } from "@/lib/importacao/arquivo";
-import { ehLinhaDeTotal, faltasDoPedido, lerData, lerPedidoWhatsApp, matrizColada, montarDescricao, pedidoDaLinha, separarNumero } from "@/lib/nfse";
+import { acharMedico, ehLinhaDeTotal, faltasDoPedido, lerData, lerPedidoWhatsApp, matrizColada, montarDescricao, pacienteDaObservacao, pedidoDaLinha, separarNumero } from "@/lib/nfse";
 
 // Dados fictícios.
 describe("lerPedidoWhatsApp", () => {
@@ -53,6 +53,31 @@ describe("auxiliares", () => {
     expect(montarDescricao("Referente a consulta medica prestada por {medico} / CRM: {crm} data da consulta: {data}", { medico: "Dra. Ana Teste", crm: "00000", data: "2026-12-18" }))
       .toBe("REFERENTE A CONSULTA MEDICA PRESTADA POR DRA. ANA TESTE / CRM: 00000 DATA DA CONSULTA: 18/12/2026");
     expect(montarDescricao("Consulta por {medico} / CRM: {crm} em {data}", { medico: "Dr. Teste", crm: "", data: "2026-12-18" })).toBe("CONSULTA POR DR. TESTE EM 18/12/2026");
+  });
+});
+
+describe("descrição com paciente, local e lista de médicos", () => {
+  const modelo = "Serviços em ambiente {local} com procedimento pelo {medico}, CRM {crm}. Paciente: {paciente} Data: {data} CPF: {cpf_paciente}";
+  const lista = "Dra. Ana Maria Teste, CRM 1111-CE\nDr. João Rafael Um - CRM: 2222\nDr. Rafael Dois, CRM 3333";
+
+  it("preenche tudo e acerta pelo/pela", () => {
+    const m = acharMedico(lista, "DRA ANA")!;
+    expect(m).toEqual({ nome: "Dra. Ana Maria Teste", crm: "1111-CE" });
+    expect(montarDescricao(modelo, { medico: m.nome, crm: m.crm, data: "2026-12-02", local: "ambulatorial", paciente: "Eva Exemplo", cpfPaciente: "11144477735" }))
+      .toBe("SERVIÇOS EM AMBIENTE AMBULATORIAL COM PROCEDIMENTO PELA DRA. ANA MARIA TESTE, CRM 1111-CE. PACIENTE: EVA EXEMPLO DATA: 02/12/2026 CPF: 111.444.777-35");
+  });
+  it("sem o dado, o trecho sai", () => {
+    expect(montarDescricao(modelo, { medico: "Dr. João", crm: "", data: "2026-12-02" })).toBe("SERVIÇOS COM PROCEDIMENTO PELO DR. JOÃO. DATA: 02/12/2026");
+  });
+  it("nome que serve para dois médicos, ou para nenhum, não é adivinhado", () => {
+    expect(acharMedico(lista, "DR RAFAEL")).toBeNull();
+    expect(acharMedico(lista, "DR JOAO")?.crm).toBe("2222");
+    expect(acharMedico(lista, "DR PEDRO")).toBeNull();
+    expect(acharMedico(null, "DR PEDRO")).toBeNull();
+  });
+  it("recupera o paciente da observação", () => {
+    expect(pacienteDaObservacao("Paciente: EVA EXEMPLO (CPF 11144477735) · Local: AMBULATORIAL · LIGAR")).toEqual({ paciente: "EVA EXEMPLO", cpfPaciente: "11144477735", local: "AMBULATORIAL" });
+    expect(pacienteDaObservacao("ligar antes")).toEqual({ paciente: "", cpfPaciente: "", local: "" });
   });
 });
 

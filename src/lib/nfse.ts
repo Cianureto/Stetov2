@@ -1,7 +1,7 @@
 // NFS-e: leitura do pedido colado do WhatsApp, linhas da planilha modelo e montagem da descrição do serviço.
 import { normalizarBusca } from "@/lib/busca";
 import { lerNumeroBR } from "@/lib/format";
-import { cnpjValido, cpfValido, somenteDigitos } from "@/lib/mascaras";
+import { cnpjValido, cpfValido, formatarCpf, somenteDigitos } from "@/lib/mascaras";
 
 /** O que um pedido de nota traz (do WhatsApp ou de uma linha da planilha). Campos ausentes ficam vazios. */
 export type PedidoNota = {
@@ -18,18 +18,22 @@ export type PedidoNota = {
   uf: string;
   email: string;
   medico: string;
+  /** Quem foi atendido, quando a nota sai no nome de outra pessoa. */
+  paciente: string;
+  cpfPaciente: string;
+  local: string;
   observacao: string;
 };
 
 export const PEDIDO_VAZIO: PedidoNota = {
-  data: "", valor: 0, nome: "", cpf: "", cep: "", numero: "", complemento: "", logradouro: "", bairro: "", cidade: "", uf: "", email: "", medico: "", observacao: "",
+  data: "", valor: 0, nome: "", cpf: "", cep: "", numero: "", complemento: "", logradouro: "", bairro: "", cidade: "", uf: "", email: "", medico: "", paciente: "", cpfPaciente: "", local: "", observacao: "",
 };
 
 type Campo = keyof PedidoNota | "numeroComplemento";
 
 /** Rótulos aceitos (sem acento, minúsculos), do mais específico ao mais genérico. */
 const ROTULOS: [RegExp, Campo][] = [
-  [/^data( da consulta| do atendimento| do servico)?$/, "data"],
+  [/^data( da consulta| do atendimento| do atend\.?| do servico)?$/, "data"],
   [/^(valor|total)( \(r\$\)| da consulta| do servico| total| r\$)?$/, "valor"],
   [/^(nome( de quem paga| do paciente| do tomador| do cliente| completo)?|paciente|tomador|cliente)$/, "nome"],
   [/^(cpf|cnpj|cpf\/cnpj)( de quem paga| do paciente| do tomador)?$/, "cpf"],
@@ -43,7 +47,8 @@ const ROTULOS: [RegExp, Campo][] = [
   [/^(uf|estado)$/, "uf"],
   [/^e-?mail( do paciente| de quem paga)?$/, "email"],
   [/^(medic[oa]|medico\(a\)|dr\(a\)|profissional)( que atendeu)?/, "medico"],
-  [/^(observacao|obs)$/, "observacao"],
+  [/^local( do atendimento| do atend\.?)?$/, "local"],
+  [/^(observacao|observacoes|obs)$/, "observacao"],
 ];
 
 function campoDoRotulo(rotulo: string): Campo | null {
@@ -91,6 +96,18 @@ function atribuir(p: PedidoNota, campo: Campo, valor: string) {
   }
 }
 
+/** "Emitir (a) nota no nome de: Fulano" — quem paga não é o paciente. */
+const EMITIR_NO_NOME = /emitir\b.*?\bnome\b(\s+de\b\s*:?|\s*:)?\s*(.*)$/i;
+
+/** "RUA TAL, 770 - APTO 902" → rua, número e complemento. Sem número reconhecível, fica tudo na rua. */
+function separarEndereco(p: PedidoNota) {
+  const m = /^(.+?),\s*(\d+[a-z]?|s\/?n)\b[\s,;-]*(.*)$/i.exec(p.logradouro);
+  if (p.numero || !m) return;
+  p.logradouro = m[1].trim();
+  p.numero = /^s/i.test(m[2]) ? "S/N" : m[2].toUpperCase();
+  p.complemento ||= m[3].trim();
+}
+
 /**
  * Lê o pedido colado do WhatsApp (modelo "Rótulo: valor", uma informação por linha). Aceita a linha com o
  * prefixo da conversa copiada ("[10:13, 18/12/2026] Clínica: Valor: 350"), asteriscos e rótulos parecidos.
@@ -99,9 +116,39 @@ function atribuir(p: PedidoNota, campo: Campo, valor: string) {
 export function lerPedidoWhatsApp(textoColado: string): { pedido: PedidoNota; reconhecidos: number } {
   const pedido = { ...PEDIDO_VAZIO };
   let reconhecidos = 0;
+  let nomeNovo = false; // chegou um nome depois do último CPF?
+  let nasObservacoes = false;
+  const observacoes: string[] = [];
+  /** O nome lido até aqui é o do paciente; quem paga ainda vai ser informado. */
+  const trocarPagador = (nome: string) => {
+    if (!pedido.paciente) {
+      pedido.paciente = pedido.nome;
+      pedido.cpfPaciente = pedido.cpf;
+    }
+    pedido.nome = nome;
+    pedido.cpf = "";
+    nomeNovo = !!nome;
+  };
   for (const bruta of textoColado.split(/\r?\n/)) {
     const linha = bruta.replace(/^\s*\[[^\]]*\]\s*/, "").replace(/\*/g, "").trim();
+    const outro = EMITIR_NO_NOME.exec(linha);
+    if (outro) {
+      const resto = outro[2].trim();
+      if (!resto) continue;
+      // Sem "de" ou ":" ("em nome da filha"), não dá para saber o nome: fica faltando, para a pessoa conferir.
+      const m = /^(.*?)[\s,;:-]*(?:cpf[\s:]*)?(\d{3}\.?\d{3}\.?\d{3}[.-]?\d{2})?\s*$/i.exec(resto);
+      trocarPagador(outro[1] ? (m?.[1] ?? resto).trim() : "");
+      if (outro[1] && m?.[2]) pedido.cpf = somenteDigitos(m[2]);
+      if (!outro[1]) observacoes.push(linha);
+      reconhecidos++;
+      continue;
+    }
+    if (/^observac(ao|oes)\s*:?$/.test(normalizarBusca(linha))) {
+      nasObservacoes = true;
+      continue;
+    }
     const partes = linha.split(":");
+    if (nasObservacoes && linha && !partes.slice(0, -1).some(campoDoRotulo)) observacoes.push(linha);
     if (partes.length < 2) continue;
     // "Rótulo: valor" ou "Remetente: Rótulo: valor".
     for (const i of [0, 1]) {
@@ -110,12 +157,23 @@ export function lerPedidoWhatsApp(textoColado: string): { pedido: PedidoNota; re
       if (!campo) continue;
       const valor = partes.slice(i + 1).join(":");
       if (valor.trim()) {
+        // Segundo CPF sem outro nome: é de outra pessoa, e o nome lido não pode sair com ele.
+        if (campo === "cpf" && pedido.cpf && pedido.cpf !== somenteDigitos(valor) && !nomeNovo) trocarPagador("");
         atribuir(pedido, campo, valor);
+        if (campo === "nome") nomeNovo = true;
+        if (campo === "cpf") nomeNovo = false;
         reconhecidos++;
       }
       break;
     }
   }
+  separarEndereco(pedido);
+  pedido.observacao = [
+    pedido.paciente && `Paciente: ${pedido.paciente}${pedido.cpfPaciente ? ` (CPF ${pedido.cpfPaciente})` : ""}`,
+    pedido.local && `Local: ${pedido.local}`,
+    pedido.observacao,
+    ...observacoes,
+  ].filter(Boolean).join(" · ");
   return { pedido, reconhecidos };
 }
 
@@ -168,11 +226,42 @@ export function faltasDoPedido(p: PedidoNota): string[] {
 
 const dataBR = (iso: string) => (iso ? iso.split("-").reverse().join("/") : "");
 
-/** Preenche o modelo de descrição da clínica: {medico}, {crm} e {data} (DD/MM/AAAA). Tudo em maiúsculas. */
-export function montarDescricao(modelo: string, { medico, crm, data }: { medico: string; crm: string; data: string }): string {
-  // Sem CRM, sai o trecho "/ CRM: {crm}" inteiro (não fica "CRM:" vazio na nota).
-  const base = crm.trim() ? modelo : modelo.replace(/\s*[/|,-]?\s*CRM\s*:?\s*\{crm\}/gi, "");
+/** Paciente e local guardados na observação pela leitura do pedido (para gerar a descrição de novo). */
+export function pacienteDaObservacao(obs: string): { paciente: string; cpfPaciente: string; local: string } {
+  const m = /(?:^| · )Paciente: (.+?)(?: \(CPF (\d{11})\))?(?= · |$)/.exec(obs);
+  return { paciente: m?.[1] ?? "", cpfPaciente: m?.[2] ?? "", local: /(?:^| · )Local: (.+?)(?= · |$)/.exec(obs)?.[1] ?? "" };
+}
+
+/** Médico da lista da clínica (um por linha: "Dra. Nome Completo, CRM 0000-CE") pelo nome curto; null se nenhum ou mais de um servir. */
+export function acharMedico(lista: string | null, nome: string): { nome: string; crm: string } | null {
+  const palavras = (s: string) => normalizarBusca(s).split(/[^a-z]+/).filter((p) => p && !/^(dra?|a)$/.test(p));
+  const procurado = palavras(nome);
+  if (!procurado.length) return null;
+  const achados = (lista ?? "").split(/\r?\n/).flatMap((linha) => {
+    const m = /^(.+?)[\s,;/|-]*\bCRM\b[\s:-]*(.+)$/i.exec(linha.trim());
+    const medico = { nome: (m?.[1] ?? linha).trim(), crm: m?.[2].trim() ?? "" };
+    const dele = palavras(medico.nome);
+    return procurado.every((p) => dele.includes(p)) ? [medico] : [];
+  });
+  return achados.length === 1 ? achados[0] : null;
+}
+
+type DadosDescricao = { medico: string; crm: string; data: string; local?: string; paciente?: string; cpfPaciente?: string };
+
+/** Preenche o modelo de descrição da clínica: {medico}, {crm}, {data} (DD/MM/AAAA), {local}, {paciente} e {cpf_paciente}. Tudo em maiúsculas. */
+export function montarDescricao(modelo: string, { medico, crm, data, local = "", paciente = "", cpfPaciente = "" }: DadosDescricao): string {
+  // Sem o dado, sai o trecho inteiro (não fica "CRM:" vazio na nota).
+  let base = crm.trim() ? modelo : modelo.replace(/\s*[/|,-]?\s*CRM\s*:?\s*\{crm\}/gi, "");
+  if (!local.trim()) base = base.replace(/(\s*em ambiente)?\s*\{local\}/gi, "");
+  if (!paciente.trim()) base = base.replace(/\s*(paciente\s*:?\s*)?\{paciente\}/gi, "");
+  if (!cpfPaciente.trim()) base = base.replace(/\s*(CPF\s*:?\s*)?\{cpf_paciente\}/gi, "");
+  // "pelo/pela {medico}" acompanha o Dr./Dra.
+  const titulo = /^dr(a?)\b/i.exec(medico.trim());
+  if (titulo) base = base.replace(/\bpel[oa]\s+\{medico\}/gi, `pel${titulo[1] ? "a" : "o"} {medico}`);
   return base
+    .replace(/\{local\}/gi, local.trim())
+    .replace(/\{paciente\}/gi, () => paciente.trim())
+    .replace(/\{cpf_paciente\}/gi, cpfPaciente.length === 11 ? formatarCpf(cpfPaciente) : cpfPaciente)
     .replace(/\{medico\}/gi, medico.trim())
     .replace(/\{crm\}/gi, crm.trim())
     .replace(/\{data\}/gi, dataBR(data))

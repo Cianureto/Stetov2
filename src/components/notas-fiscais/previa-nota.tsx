@@ -75,6 +75,11 @@ export function PreviaNota({ emitente: em, tomador: t, enderecoVai, dataServico,
         <Dado rotulo="ISS estimado">{iss ? formatarMoeda(iss.valor) : PORTAL}</Dado>
         <Dado rotulo="Retenção">Não retido</Dado>
       </Quadro>
+      <Quadro titulo="Tributação federal (exceto CBS)">
+        <Dado rotulo="IRRF">Não retido</Dado>
+        <Dado rotulo="Contribuição previdenciária">Não retida</Dado>
+        <Dado rotulo="PIS/COFINS/CSLL" largo>{em.opSimples === 1 && t.documento.length === 11 ? "0 - PIS/COFINS/CSLL Não Retidos" : "Não informado na nota"}</Dado>
+      </Quadro>
       <Quadro titulo="IBS / CBS">
         {ibsCbs ? (
           <>

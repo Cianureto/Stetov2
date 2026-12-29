@@ -9,6 +9,8 @@
 //  - totTrib: ME/EPP usa pTotTribSN; MEI indTotTrib=0; não optante informa pTotTrib (Fed/Est/Mun) (E0710–E0713)
 //  - IBSCBS (leiaute 1.01, NT 004/007): exige NBS (E0322); CST = 3 primeiros dígitos do cClassTrib; optante do
 //    Simples só é obrigado em 2027. indFinal (uso pessoal, art. 57 da LC 214) é opcional e não vai.
+//  - tribFed: não optante com tomador pessoa física declara "0 - PIS/COFINS/CSLL Não Retidos" (CST 00, sem valores, como
+//    no site do Emissor Nacional). MEI não pode (E0676). Tomador CNPJ pode reter: o grupo não vai.
 //  - dCompet ≤ dhEmi (E0015); texto só Latin-1 (TSString)
 
 export const NS_NFSE = "http://www.sped.fazenda.gov.br/nfse";
@@ -165,6 +167,12 @@ function totTrib(em: Emitente) {
   return "<totTrib><indTotTrib>0</indTotTrib></totTrib>"; // MEI
 }
 
+/** Tributos federais: pessoa física não retém PIS/COFINS/CSLL. */
+function tribFed(em: Emitente, docTomador: string) {
+  if (em.opSimples !== 1 || docTomador.length !== 11) return "";
+  return `<tribFed><piscofins>${tag("CST", "00")}${tag("tpRetPisCofins", 0)}</piscofins></tribFed>`;
+}
+
 /** IBS/CBS: finalidade regular (0) e destinatário = o próprio tomador (0). Os valores quem calcula é o portal. */
 function ibsCbs(em: Emitente) {
   if (!em.classificacaoIbsCbs || !em.indicadorOperacao) return "";
@@ -192,7 +200,7 @@ export function montarDps(e: EntradaDps): { xml: string; id: string } {
     `<serv><locPrest>${tag("cLocPrestacao", digitos(em.codigoMunicipio))}</locPrest>` +
     `<cServ>${tag("cTribNac", em.codigoTributacaoNacional)}${opt("cTribMun", em.codigoTributacaoMunicipal)}${tag("xDescServ", paraLatin1(e.descricao, true))}${opt("cNBS", em.codigoNbs)}</cServ></serv>` +
     `<valores><vServPrest>${tag("vServ", dinheiro(e.valor))}</vServPrest>` +
-    `<trib><tribMun>${tag("tribISSQN", 1)}${tag("tpRetISSQN", 1)}</tribMun>${totTrib(em)}</trib></valores>` +
+    `<trib><tribMun>${tag("tribISSQN", 1)}${tag("tpRetISSQN", 1)}</tribMun>${tribFed(em, doc)}${totTrib(em)}</trib></valores>` +
     ibsCbs(em) +
     `</infDPS></DPS>`;
   return { xml, id };

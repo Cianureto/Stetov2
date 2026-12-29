@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest";
+import { montarDps, validar, type EntradaDps } from "../../supabase/functions/nfse/dps";
+
+// Dados fictícios.
+const entrada = (emitente: Partial<EntradaDps["emitente"]> = {}): EntradaDps => ({
+  tpAmb: 2, dhEmi: new Date("2026-12-29T15:00:00Z"), serie: 1, numero: 5, competencia: "2026-12-29", valor: 100, descricao: "REFERENTE A SERVIÇOS ODONTOLÓGICOS",
+  tomador: { documento: "52998224725", nome: "Pessoa Teste" },
+  emitente: {
+    cnpj: "11222333000181", codigoMunicipio: "2304400", opSimples: 1, codigoTributacaoNacional: "041201", codigoTributacaoMunicipal: "001", codigoNbs: "123012300",
+    tributos: { federal: 6.15, estadual: 0, municipal: 3 }, classificacaoIbsCbs: "200029", indicadorOperacao: "030101", ...emitente,
+  },
+});
+
+describe("IBS/CBS na DPS", () => {
+  it("vai depois dos valores, na ordem do leiaute 1.01, com o CST tirado da classificação", () => {
+    expect(montarDps(entrada()).xml).toContain(
+      "</trib></valores><IBSCBS><finNFSe>0</finNFSe><cIndOp>030101</cIndOp><indDest>0</indDest><valores><trib><gIBSCBS><CST>200</CST><cClassTrib>200029</cClassTrib></gIBSCBS></trib></valores></IBSCBS></infDPS>",
+    );
+  });
+  it("fora do Simples é obrigatório; no Simples a nota sai sem o grupo", () => {
+    const sem = { classificacaoIbsCbs: null, indicadorOperacao: null };
+    expect(validar(entrada(sem)).join()).toContain("IBS/CBS");
+    expect(montarDps(entrada({ ...sem, opSimples: 3, regimeApuracaoSn: 1, aliquotaSimples: 6 })).xml).not.toContain("IBSCBS");
+  });
+  it("exige os dois códigos e o NBS", () => {
+    expect(validar(entrada({ indicadorOperacao: null }))).toHaveLength(1);
+    expect(validar(entrada({ codigoNbs: null })).join()).toContain("NBS");
+  });
+});

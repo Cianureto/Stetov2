@@ -83,6 +83,8 @@ function FormularioEmitente({ emitente: inicial, onFechar }: { emitente?: Emiten
   const [codigoNbs, setCodigoNbs] = useState(e?.codigoNbs ?? "123011900");
   const [aliquota, setAliquota] = useState(e?.aliquotaSimples != null ? percentualParaCampo(e.aliquotaSimples) : "");
   const campoPct = (v: number | null | undefined) => (v != null ? percentualParaCampo(v) : "");
+  const [classificacaoIbsCbs, setClassificacaoIbsCbs] = useState(e?.classificacaoIbsCbs ?? "");
+  const [indicadorOperacao, setIndicadorOperacao] = useState(e?.indicadorOperacao ?? "");
   const [tribFederal, setTribFederal] = useState(campoPct(e?.tribFederal));
   const [tribEstadual, setTribEstadual] = useState(campoPct(e?.tribEstadual ?? (e ? null : 0)));
   const [tribMunicipal, setTribMunicipal] = useState(campoPct(e?.tribMunicipal));
@@ -148,7 +150,7 @@ function FormularioEmitente({ emitente: inicial, onFechar }: { emitente?: Emiten
       const corpo = {
         cnpj, razaoSocial, nomeFantasia, inscricaoMunicipal, email, telefone, cep, logradouro, numero, complemento, bairro, municipio, uf, codigoMunicipio,
         opSimples: Number(opSimples), regimeApuracaoSn: opSimples === "3" ? Number(regimeApuracaoSn) : null, regimeEspecial: Number(regimeEspecial),
-        codigoTributacaoNacional, codigoTributacaoMunicipal, codigoNbs, aliquotaSimples: aliq, tribFederal: tribFed, tribEstadual: tribEst, tribMunicipal: tribMun, descricaoModelo, medicoPadrao, crmPadrao,
+        codigoTributacaoNacional, codigoTributacaoMunicipal, codigoNbs, classificacaoIbsCbs, indicadorOperacao, aliquotaSimples: aliq, tribFederal: tribFed, tribEstadual: tribEst, tribMunicipal: tribMun, descricaoModelo, medicoPadrao, crmPadrao,
         ambiente, serieDps: Number(serieDps), status,
       };
       const salvo = emitente ? await api.patch<EmitenteNfse>(`/nfse/emitentes/${emitente.id}`, corpo) : await api.post<EmitenteNfse>("/nfse/emitentes", corpo);
@@ -298,6 +300,21 @@ function FormularioEmitente({ emitente: inicial, onFechar }: { emitente?: Emiten
               <Input id="em-aliq" inputMode="decimal" maxLength={6} placeholder="6,00" value={aliquota} onChange={(v) => setAliquota(v.target.value)} />
             </div>
           )}
+        </div>
+        <div className="space-y-2">
+          <p className="text-sm text-muted-foreground">
+            IBS/CBS: na nota já emitida, copie o número depois da barra em "CST / cClassTrib" e o "Indicador de Operação".{opSimples !== "1" && " Opcional no Simples Nacional até 2027."}
+          </p>
+          <div className="grid gap-3 @2xl:grid-cols-3">
+            <div>
+              <Label htmlFor="em-class">Classificação tributária (cClassTrib)</Label>
+              <Input id="em-class" required={opSimples === "1"} inputMode="numeric" maxLength={6} placeholder="200029" value={classificacaoIbsCbs} onChange={(v) => setClassificacaoIbsCbs(v.target.value)} />
+            </div>
+            <div>
+              <Label htmlFor="em-indop">Indicador da operação</Label>
+              <Input id="em-indop" required={opSimples === "1"} inputMode="numeric" maxLength={6} placeholder="030101" value={indicadorOperacao} onChange={(v) => setIndicadorOperacao(v.target.value)} />
+            </div>
+          </div>
         </div>
         {opSimples === "1" && (
           <div className="space-y-2">

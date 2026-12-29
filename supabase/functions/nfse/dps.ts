@@ -7,6 +7,8 @@
 //  - regApTribSN só para ME/EPP (E0162/E0166); regEspTrib 0 para MEI e ME/EPP pelo SN (E0174/E0175)
 //  - pAliq: ME/EPP sem retenção não informa (E0625); MEI nunca (E0600)
 //  - totTrib: ME/EPP usa pTotTribSN; MEI indTotTrib=0; não optante informa pTotTrib (Fed/Est/Mun) (E0710–E0713)
+//  - IBSCBS (leiaute 1.01, NT 004/007): exige NBS (E0322); CST = 3 primeiros dígitos do cClassTrib; optante do
+//    Simples só é obrigado em 2027. indFinal (uso pessoal, art. 57 da LC 214) é opcional e não vai.
 //  - dCompet ≤ dhEmi (E0015); texto só Latin-1 (TSString)
 
 export const NS_NFSE = "http://www.sped.fazenda.gov.br/nfse";
@@ -24,6 +26,9 @@ export type Emitente = {
   codigoTributacaoMunicipal?: string | null;
   codigoNbs?: string | null;
   aliquotaSimples?: number | null;
+  /** cClassTrib (6 dígitos) e cIndOp (6 dígitos) do IBS/CBS. Sem eles, o grupo IBSCBS não vai. */
+  classificacaoIbsCbs?: string | null;
+  indicadorOperacao?: string | null;
   /** Só não optante: % aproximado dos tributos (Lei 12.741). */
   tributos?: { federal: number | null; estadual: number | null; municipal: number | null } | null;
 };
@@ -125,6 +130,10 @@ export function validar(e: EntradaDps): string[] {
     p.push("Clínica fora do Simples: informe os tributos aproximados (%) federal, estadual e municipal.");
   if (!/^\d{6}$/.test(em.codigoTributacaoNacional)) p.push("Código de tributação nacional deve ter 6 dígitos.");
   if (em.codigoNbs && !/^\d{9}$/.test(em.codigoNbs)) p.push("Código NBS deve ter 9 dígitos.");
+  if (em.classificacaoIbsCbs || em.indicadorOperacao) {
+    if (!/^\d{6}$/.test(em.classificacaoIbsCbs ?? "") || !/^\d{6}$/.test(em.indicadorOperacao ?? "")) p.push("IBS/CBS: informe a classificação tributária e o indicador da operação, com 6 dígitos cada.");
+    if (!em.codigoNbs) p.push("IBS/CBS: informe o código NBS da clínica.");
+  } else if (em.opSimples === 1) p.push("Clínica fora do Simples: informe a classificação tributária e o indicador da operação do IBS/CBS.");
   if (!(e.serie >= 1 && e.serie <= 49999)) p.push("Série da DPS fora da faixa 1–49999.");
   if (!(Number.isInteger(e.numero) && e.numero >= 1)) p.push("Número da DPS inválido.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(e.competencia)) p.push("Competência inválida.");
@@ -156,6 +165,13 @@ function totTrib(em: Emitente) {
   return "<totTrib><indTotTrib>0</indTotTrib></totTrib>"; // MEI
 }
 
+/** IBS/CBS: finalidade regular (0) e destinatário = o próprio tomador (0). Os valores quem calcula é o portal. */
+function ibsCbs(em: Emitente) {
+  if (!em.classificacaoIbsCbs || !em.indicadorOperacao) return "";
+  return `<IBSCBS>${tag("finNFSe", 0)}${tag("cIndOp", em.indicadorOperacao)}${tag("indDest", 0)}` +
+    `<valores><trib><gIBSCBS>${tag("CST", em.classificacaoIbsCbs.slice(0, 3))}${tag("cClassTrib", em.classificacaoIbsCbs)}</gIBSCBS></trib></valores></IBSCBS>`;
+}
+
 /** DPS sem assinatura. Lança erro com as pendências se os dados não servem. */
 export function montarDps(e: EntradaDps): { xml: string; id: string } {
   const pend = validar(e);
@@ -177,6 +193,7 @@ export function montarDps(e: EntradaDps): { xml: string; id: string } {
     `<cServ>${tag("cTribNac", em.codigoTributacaoNacional)}${opt("cTribMun", em.codigoTributacaoMunicipal)}${tag("xDescServ", paraLatin1(e.descricao, true))}${opt("cNBS", em.codigoNbs)}</cServ></serv>` +
     `<valores><vServPrest>${tag("vServ", dinheiro(e.valor))}</vServPrest>` +
     `<trib><tribMun>${tag("tribISSQN", 1)}${tag("tpRetISSQN", 1)}</tribMun>${totTrib(em)}</trib></valores>` +
+    ibsCbs(em) +
     `</infDPS></DPS>`;
   return { xml, id };
 }

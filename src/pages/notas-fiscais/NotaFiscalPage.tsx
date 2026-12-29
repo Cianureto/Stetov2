@@ -1,23 +1,25 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { AlertCircle, ClipboardPaste, Download, RefreshCw } from "lucide-react";
+import { AlertCircle, Ban, ClipboardPaste, Download, RefreshCw } from "lucide-react";
 import { api } from "@/api/client";
-import type { EmitenteNfse, NotaNfse, OpcaoApi, ResultadoEmissaoNfse, TomadorNfse } from "@/api/types";
+import type { EmitenteNfse, NotaNfse, OpcaoApi, ResultadoEmissaoNfse, ResultadoEmMassa, TomadorNfse } from "@/api/types";
 import { BadgeAmbiente, BadgeSituacaoNota, baixarPdfNota, CampoCep } from "@/components/notas-fiscais/comum";
 import { Button } from "@/components/ui/button";
 import { CampoMascara } from "@/components/ui/campo-mascara";
 import { CampoMoeda } from "@/components/ui/campo-moeda";
 import { Input, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { confirmar } from "@/components/ui/confirmar";
 import { MolduraFormulario, TelaDoRegistro } from "@/components/ui/moldura-formulario";
 import { SecaoFormulario } from "@/components/ui/secao-formulario";
 import { Seletor } from "@/components/ui/seletor";
 import { useAcao } from "@/hooks/useAcao";
 import { useDadosApi } from "@/hooks/useDadosApi";
+import { usePermissao } from "@/hooks/usePermissao";
 import { useVoltar } from "@/hooks/useVoltar";
 import { formatarData, formatarMoeda } from "@/lib/format";
 import { cpfValido, formatarCep, formatarCnpj, formatarCpf, somenteDigitos } from "@/lib/mascaras";
-import { lerPedidoWhatsApp, montarDescricao } from "@/lib/nfse";
+import { AVISO_CANCELADA, lerPedidoWhatsApp, montarDescricao } from "@/lib/nfse";
 import { mensagemErro } from "@/lib/erros";
 import { toast } from "@/lib/toast";
 
@@ -315,6 +317,17 @@ function FormularioNota({ nota, onFechar }: { nota?: NotaNfse; onFechar: () => v
 /** Nota já enviada ao portal: só leitura, com o PDF. */
 function NotaEnviada({ nota, onFechar }: { nota: NotaNfse; onFechar: () => void }) {
   const [baixando, setBaixando] = useState(false);
+  const podeEmitir = usePermissao("notas_fiscais.emitir");
+  const { pendente, erro, executar } = useAcao("Não foi possível marcar a nota como cancelada.");
+  async function marcarCancelada() {
+    if (!(await confirmar({ titulo: "Marcar a nota como cancelada?", descricao: AVISO_CANCELADA, acao: "Marcar como cancelada" }))) return;
+    await executar(async () => {
+      const r = await api.post<ResultadoEmMassa>("/nfse/notas/em-massa", { acao: "cancelada", ids: [nota.id] });
+      if (r.falhas.length) throw new Error(r.falhas[0].erro);
+      toast.success("Nota marcada como cancelada", { description: nota.tomador.nome });
+      onFechar();
+    });
+  }
   async function baixar() {
     setBaixando(true);
     try {
@@ -337,10 +350,16 @@ function NotaEnviada({ nota, onFechar }: { nota: NotaNfse; onFechar: () => void 
       rotulo="Notas fiscais"
       titulo={nota.numeroNfse ? `NFS-e nº ${nota.numeroNfse}` : `Nota de ${t.nome}`}
       descricao={nota.status === "enviando" ? "A nota está sendo enviada ao portal. Atualize em instantes." : undefined}
+      erro={erro}
       onFechar={onFechar}
       footer={
         <>
           <Button type="button" variant="secondary" className="flex-1" onClick={onFechar}>Voltar</Button>
+          {nota.status === "emitida" && podeEmitir && (
+            <Button type="button" variant="secondary" className="flex-1" onClick={marcarCancelada} disabled={pendente}>
+              <Ban className="size-4" aria-hidden /> {pendente ? "Marcando..." : "Marcar como cancelada"}
+            </Button>
+          )}
           {nota.status === "emitida" && (
             <Button type="button" variant="accent" className="flex-1" onClick={baixar} disabled={baixando}>
               <Download className="size-4" aria-hidden /> {baixando ? "Baixando..." : "Baixar PDF"}

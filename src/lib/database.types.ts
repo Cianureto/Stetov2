@@ -440,6 +440,7 @@ export type Database = {
           certificado_validade: string | null
           cnpj: string
           codigo_municipio: string
+          classificacao_ibs_cbs: string | null
           codigo_nbs: string | null
           codigo_tributacao_municipal: string | null
           codigo_tributacao_nacional: string
@@ -450,6 +451,7 @@ export type Database = {
           email: string | null
           empresa_id: string
           id: string
+          indicador_operacao: string | null
           inscricao_municipal: string | null
           logradouro: string | null
           medico_padrao: string | null
@@ -482,6 +484,7 @@ export type Database = {
           certificado_validade?: string | null
           cnpj: string
           codigo_municipio: string
+          classificacao_ibs_cbs?: string | null
           codigo_nbs?: string | null
           codigo_tributacao_municipal?: string | null
           codigo_tributacao_nacional: string
@@ -492,6 +495,7 @@ export type Database = {
           email?: string | null
           empresa_id?: string
           id?: string
+          indicador_operacao?: string | null
           inscricao_municipal?: string | null
           logradouro?: string | null
           medico_padrao?: string | null
@@ -524,6 +528,7 @@ export type Database = {
           certificado_validade?: string | null
           cnpj?: string
           codigo_municipio?: string
+          classificacao_ibs_cbs?: string | null
           codigo_nbs?: string | null
           codigo_tributacao_municipal?: string | null
           codigo_tributacao_nacional?: string
@@ -534,6 +539,7 @@ export type Database = {
           email?: string | null
           empresa_id?: string
           id?: string
+          indicador_operacao?: string | null
           inscricao_municipal?: string | null
           logradouro?: string | null
           medico_padrao?: string | null
@@ -1263,6 +1269,10 @@ export type Database = {
       nfse_faturamento: {
         Args: { p_ano: number }
         Returns: { emitente_id: string; mes: number; quantidade: number; total: number }[]
+      }
+      nfse_marcar_cancelada: {
+        Args: { p_nota: string }
+        Returns: undefined
       }
       ranking_registros: {
         Args: { p_ate?: string; p_de?: string; p_empresa_contabil?: string; p_limite?: number; p_por: string }

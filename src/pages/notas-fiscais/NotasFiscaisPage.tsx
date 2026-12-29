@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { CheckCheck, Download, FileSpreadsheet, Send, Trash2, Undo2 } from "lucide-react";
+import { Ban, CheckCheck, Download, FileSpreadsheet, Send, Trash2, Undo2 } from "lucide-react";
 import { api } from "@/api/client";
 import type { ListaNotasNfse, NotaNfse, ResultadoEmMassa, ResultadoEmissaoNfse, ResumoNotasNfse } from "@/api/types";
 import { BadgeSituacaoNota, baixarPdfNota, baixarPdfsZip } from "@/components/notas-fiscais/comum";
@@ -18,7 +18,7 @@ import { emMassa, plural, type AcaoTabela } from "@/lib/acoesTabela";
 import { mensagemErro } from "@/lib/erros";
 import { formatarData, formatarMoeda } from "@/lib/format";
 import { formatarCpf } from "@/lib/mascaras";
-import { SITUACOES_NOTA } from "@/lib/nfse";
+import { AVISO_CANCELADA, SITUACOES_NOTA } from "@/lib/nfse";
 import type { Coluna } from "@/lib/tabela";
 
 const chave = (n: NotaNfse) => n.id;
@@ -106,6 +106,11 @@ export default function NotasFiscaisPage() {
     {
       chave: "pdf", rotulo: "Baixar PDF (.zip se forem várias)", Icone: Download, permissao: "notas_fiscais.emitir", aplicavel: (n) => n.status === "emitida",
       executar: (ids) => baixarVarios(ids, linhas), sucesso: (n) => (n === 1 ? "PDF baixado." : `${n} PDFs baixados num .zip.`),
+    },
+    {
+      chave: "cancelada", rotulo: "Marcar como cancelada", Icone: Ban, perigo: true, permissao: "notas_fiscais.emitir", aplicavel: (n) => n.status === "emitida",
+      confirmar: (ns) => ({ titulo: ns.length === 1 ? `Marcar a nota de ${nome(ns[0])} como cancelada?` : `Marcar ${ns.length} notas como canceladas?`, descricao: AVISO_CANCELADA, acao: "Marcar como cancelada" }),
+      executar: emMassa("/nfse/notas/em-massa", "cancelada"), sucesso: (n) => `${plural(n, "nota marcada como cancelada", "notas marcadas como canceladas")}.`,
     },
     {
       chave: "excluir", rotulo: "Excluir", Icone: Trash2, perigo: true, permissao: "notas_fiscais.emitir", aplicavel: editavel,

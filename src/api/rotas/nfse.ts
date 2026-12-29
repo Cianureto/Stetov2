@@ -36,6 +36,8 @@ const emitenteParaResposta = (e: Tables<"nfse_emitentes">): EmitenteNfse => ({
   codigoTributacaoNacional: e.codigo_tributacao_nacional,
   codigoTributacaoMunicipal: e.codigo_tributacao_municipal,
   codigoNbs: e.codigo_nbs,
+  classificacaoIbsCbs: e.classificacao_ibs_cbs,
+  indicadorOperacao: e.indicador_operacao,
   aliquotaSimples: e.aliquota_simples === null ? null : Number(e.aliquota_simples),
   tribFederal: e.trib_federal === null ? null : Number(e.trib_federal),
   tribEstadual: e.trib_estadual === null ? null : Number(e.trib_estadual),
@@ -74,6 +76,8 @@ const emitenteSchema = z.object({
   codigoTributacaoNacional: z.string().transform(somenteDigitos).refine((v) => /^\d{6}$/.test(v), "Código de tributação nacional: 6 dígitos (ex.: 040301)."),
   codigoTributacaoMunicipal: digitosOpcionais(/^\d{3}$/, "Código de tributação municipal: 3 dígitos."),
   codigoNbs: digitosOpcionais(/^\d{9}$/, "Código NBS: 9 dígitos."),
+  classificacaoIbsCbs: digitosOpcionais(/^\d{6}$/, "Classificação tributária do IBS/CBS: 6 dígitos (ex.: 200029)."),
+  indicadorOperacao: digitosOpcionais(/^\d{6}$/, "Indicador da operação: 6 dígitos (ex.: 030101)."),
   aliquotaSimples: z.number().min(0).max(99.99).nullable(),
   tribFederal: z.number().min(0).max(99.99).nullable(),
   tribEstadual: z.number().min(0).max(99.99).nullable(),
@@ -89,6 +93,9 @@ const emitenteSchema = z.object({
   if (d.opSimples === 3 && d.aliquotaSimples === null) ctx.addIssue({ code: "custom", message: "Informe a alíquota do Simples (%): vai em toda nota de ME/EPP." });
   if (d.opSimples === 1 && (d.tribFederal === null || d.tribEstadual === null || d.tribMunicipal === null))
     ctx.addIssue({ code: "custom", message: "Clínica fora do Simples: informe os tributos aproximados (%) federal, estadual e municipal (use 0 se não houver)." });
+  if (!d.classificacaoIbsCbs !== !d.indicadorOperacao) ctx.addIssue({ code: "custom", message: "IBS/CBS: informe a classificação tributária e o indicador da operação juntos." });
+  else if (d.classificacaoIbsCbs && !d.codigoNbs) ctx.addIssue({ code: "custom", message: "IBS/CBS: informe também o código NBS." });
+  else if (d.opSimples === 1 && !d.classificacaoIbsCbs) ctx.addIssue({ code: "custom", message: "Clínica fora do Simples: informe a classificação tributária e o indicador da operação do IBS/CBS." });
 });
 
 const emitenteParaBanco = (d: z.infer<typeof emitenteSchema>) => ({
@@ -96,7 +103,7 @@ const emitenteParaBanco = (d: z.infer<typeof emitenteSchema>) => ({
   cep: d.cep, logradouro: d.logradouro, numero: d.numero, complemento: d.complemento, bairro: d.bairro, codigo_municipio: d.codigoMunicipio,
   municipio: d.municipio, uf: d.uf, op_simples: d.opSimples, regime_apuracao_sn: d.opSimples === 3 ? d.regimeApuracaoSn : null,
   regime_especial: d.regimeEspecial, codigo_tributacao_nacional: d.codigoTributacaoNacional, codigo_tributacao_municipal: d.codigoTributacaoMunicipal,
-  codigo_nbs: d.codigoNbs, aliquota_simples: d.opSimples === 3 ? d.aliquotaSimples : null,
+  codigo_nbs: d.codigoNbs, classificacao_ibs_cbs: d.classificacaoIbsCbs, indicador_operacao: d.indicadorOperacao, aliquota_simples: d.opSimples === 3 ? d.aliquotaSimples : null,
   trib_federal: d.opSimples === 1 ? d.tribFederal : null, trib_estadual: d.opSimples === 1 ? d.tribEstadual : null, trib_municipal: d.opSimples === 1 ? d.tribMunicipal : null, descricao_modelo: d.descricaoModelo, medico_padrao: d.medicoPadrao, crm_padrao: d.crmPadrao,
   ambiente: d.ambiente, serie_dps: d.serieDps, status: d.status,
 });
@@ -381,14 +388,20 @@ async function excluirNota(id: string) {
   if (!count) throw erroHttp(404, "Nota não encontrada.");
 }
 
+/** A nota já foi cancelada no Portal Nacional: aqui só muda a situação no Steto. */
+async function marcarCancelada(id: string) {
+  const { error } = await supabase.rpc("nfse_marcar_cancelada", { p_nota: id });
+  if (error) throw traduzirErroNota(error);
+}
+
 const emMassaSchema = z.object({
-  acao: z.enum(["pronta", "rascunho", "excluir"]),
+  acao: z.enum(["pronta", "rascunho", "excluir", "cancelada"]),
   ids: z.array(z.uuid()).min(1, "Selecione ao menos uma nota.").max(500, "No máximo 500 por vez."),
 });
 
 rota("POST", "/nfse/notas/em-massa", async ({ corpo }) => {
   const { acao, ids } = validar(emMassaSchema, corpo);
-  return executarEmMassa(ids, (id) => (acao === "excluir" ? excluirNota(id) : mudarSituacao(id, acao)));
+  return executarEmMassa(ids, (id) => (acao === "excluir" ? excluirNota(id) : acao === "cancelada" ? marcarCancelada(id) : mudarSituacao(id, acao)));
 });
 
 /** Emite no portal (até 20 por chamada; a tela chama em lotes). */

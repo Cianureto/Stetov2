@@ -6,7 +6,7 @@
 // Quem chama precisa ser usuário ativo da empresa da clínica. Tudo que mexe no certificado ou na situação
 // final da nota acontece só aqui, com a chave de serviço (o banco recusa o resto pelo navegador).
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.119.2";
-import { montarDps, type Emitente } from "./dps.ts";
+import { conferirOcupante, montarDps, type Emitente } from "./dps.ts";
 import { abrirPfx, assinar, certificadoDoCnpj, gunzipB64, gzipB64, type Certificado } from "./assinatura.ts";
 
 const CORS = {
@@ -167,16 +167,25 @@ Deno.serve(async (req) => {
           if (!cert) { cert = await certificadoDe(em); certs.set(em.id, cert); }
           const portal = PORTAL[em.ambiente];
 
-          // Mesmo número se já foi tentada neste ambiente (nunca renumera uma DPS que pode ter chegado ao portal).
+          // Quem ocupa este número no portal? Na dúvida, lança erro: nunca renumera uma DPS que pode ter virado nota.
+          const consultar = async (idDps: string): Promise<{ chave: string; xml: string } | "livre" | "outro"> => {
+            const r = await chamarPortal(db, cert!, `${portal.sefin}/dps/${idDps.replace(/^DPS/, "")}`, { headers: { Accept: "application/json" } });
+            if (r.status === 404) return "livre";
+            if (r.status !== 200 || !r.json?.chaveAcesso) throw new Error(`O portal não confirmou se esta nota já foi emitida (${r.status}). Tente de novo em instantes.`);
+            const chave = String(r.json.chaveAcesso);
+            const xml = await baixarXml(chave);
+            if (!xml) throw new Error("O portal não entregou a nota que já usa este número. Tente de novo em instantes.");
+            const quem = conferirOcupante(xml, { documento: nota.tomador_documento, valor: Number(nota.valor) });
+            if (quem === "divergente") throw new Error(`Esta nota já foi emitida pelo Steto com outro tomador ou valor (chave ${chave}). Confira no Portal Nacional antes de emitir outra.`);
+            return quem === "outro" ? "outro" : { chave, xml };
+          };
+
+          // Mesmo número se já foi tentada neste ambiente, a não ser que outro sistema já o tenha usado.
           let numero = nota.ambiente === em.ambiente && nota.numero_dps ? Number(nota.numero_dps) : null;
           if (numero && nota.id_dps) {
-            const ja = await chamarPortal(db, cert, `${portal.sefin}/dps/${String(nota.id_dps).replace(/^DPS/, "")}`, { headers: { Accept: "application/json" } });
-            if (ja.status === 200 && ja.json?.chaveAcesso) return await concluir(String(ja.json.chaveAcesso), null);
-          }
-          if (!numero) {
-            const { data: n, error } = await db.rpc("nfse_reservar_numero", { p_emitente: em.id, p_ambiente: em.ambiente });
-            if (error) throw new Error("Não foi possível numerar a DPS.");
-            numero = Number(n);
+            const ja = await consultar(String(nota.id_dps));
+            if (typeof ja === "object") return await concluir(ja.chave, ja.xml);
+            if (ja === "outro" || nota.serie_dps !== em.serie_dps) numero = null;
           }
           const emitente: Emitente = {
             cnpj: em.cnpj, codigoMunicipio: em.codigo_municipio, opSimples: em.op_simples, regimeApuracaoSn: em.regime_apuracao_sn,
@@ -184,47 +193,62 @@ Deno.serve(async (req) => {
             codigoTributacaoMunicipal: em.codigo_tributacao_municipal, codigoNbs: em.codigo_nbs, classificacaoIbsCbs: em.classificacao_ibs_cbs, indicadorOperacao: em.indicador_operacao, aliquotaSimples: em.aliquota_simples === null ? null : Number(em.aliquota_simples),
             tributos: { federal: em.trib_federal === null ? null : Number(em.trib_federal), estadual: em.trib_estadual === null ? null : Number(em.trib_estadual), municipal: em.trib_municipal === null ? null : Number(em.trib_municipal) },
           };
-          let dps: { xml: string; id: string };
-          try {
-            dps = montarDps({
-              tpAmb: portal.tpAmb, dhEmi: new Date(Date.now() - 60_000), serie: em.serie_dps, numero, competencia: nota.competencia, emitente,
-              tomador: {
-                documento: nota.tomador_documento, nome: nota.tomador_nome, email: nota.tomador_email, cep: nota.tomador_cep, logradouro: nota.tomador_logradouro,
-                numero: nota.tomador_numero, complemento: nota.tomador_complemento, bairro: nota.tomador_bairro, codigoMunicipio: nota.tomador_codigo_municipio,
-              },
-              valor: Number(nota.valor), descricao: nota.descricao,
-            });
-          } catch (e) {
-            return await falhar((e as Error).message);
-          }
-          const xmlAssinado = '<?xml version="1.0" encoding="UTF-8"?>' + assinar(dps.xml, "infDPS", cert);
-          // Número e XML gravados ANTES do envio: se cair no meio, a próxima tentativa consulta antes de reenviar.
-          await db.from("nfse_notas").update({ ambiente: em.ambiente, serie_dps: em.serie_dps, numero_dps: numero, id_dps: dps.id }).eq("id", notaId);
-          await db.from("nfse_documentos").upsert({ nota_id: notaId, empresa_id: nota.empresa_id, xml_dps: xmlAssinado });
+          // Número já usado por outro sistema na mesma série: tenta os próximos.
+          for (let tentativa = 0; tentativa < 5; tentativa++) {
+            if (!numero) {
+              const { data: n, error } = await db.rpc("nfse_reservar_numero", { p_emitente: em.id, p_ambiente: em.ambiente });
+              if (error) throw new Error("Não foi possível numerar a DPS.");
+              numero = Number(n);
+            }
+            let dps: { xml: string; id: string };
+            try {
+              dps = montarDps({
+                tpAmb: portal.tpAmb, dhEmi: new Date(Date.now() - 60_000), serie: em.serie_dps, numero, competencia: nota.competencia, emitente,
+                tomador: {
+                  documento: nota.tomador_documento, nome: nota.tomador_nome, email: nota.tomador_email, cep: nota.tomador_cep, logradouro: nota.tomador_logradouro,
+                  numero: nota.tomador_numero, complemento: nota.tomador_complemento, bairro: nota.tomador_bairro, codigoMunicipio: nota.tomador_codigo_municipio,
+                },
+                valor: Number(nota.valor), descricao: nota.descricao,
+              });
+            } catch (e) {
+              return await falhar((e as Error).message);
+            }
+            const xmlAssinado = '<?xml version="1.0" encoding="UTF-8"?>' + assinar(dps.xml, "infDPS", cert);
+            // Número e XML gravados ANTES do envio: se cair no meio, a próxima tentativa consulta antes de reenviar.
+            await db.from("nfse_notas").update({ ambiente: em.ambiente, serie_dps: em.serie_dps, numero_dps: numero, id_dps: dps.id }).eq("id", notaId);
+            await db.from("nfse_documentos").upsert({ nota_id: notaId, empresa_id: nota.empresa_id, xml_dps: xmlAssinado });
 
-          let r: Awaited<ReturnType<typeof chamarPortal>>;
-          try {
-            r = await chamarPortal(db, cert, `${portal.sefin}/nfse`, {
-              method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
-              body: JSON.stringify({ dpsXmlGZipB64: await gzipB64(xmlAssinado) }),
-            });
-          } catch (e) {
-            return await falhar(`O portal não respondeu (${(e as Error).message}). Tente de novo: a nota será conferida antes de reenviar.`);
+            let r: Awaited<ReturnType<typeof chamarPortal>>;
+            try {
+              r = await chamarPortal(db, cert, `${portal.sefin}/nfse`, {
+                method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+                body: JSON.stringify({ dpsXmlGZipB64: await gzipB64(xmlAssinado) }),
+              });
+            } catch (e) {
+              return await falhar(`O portal não respondeu (${(e as Error).message}). Tente de novo: a nota será conferida antes de reenviar.`);
+            }
+            if ((r.status === 200 || r.status === 201) && r.json?.chaveAcesso) {
+              const xmlNfse = typeof r.json.nfseXmlGZipB64 === "string" ? await gunzipB64(r.json.nfseXmlGZipB64).catch(() => null) : null;
+              return await concluir(String(r.json.chaveAcesso), xmlNfse);
+            }
+            const msgs = mensagensPortal(r.json);
+            if (msgs.some((m) => m.codigo === "E0014")) {
+              const ja = await consultar(dps.id);
+              if (typeof ja === "object") return await concluir(ja.chave, ja.xml);
+              if (ja === "outro") { numero = null; continue; }
+            }
+            if (msgs.length) return await falhar(msgs.map((m) => [m.codigo, m.descricao].filter(Boolean).join(" - ")).join(" | "), msgs);
+            return await falhar(`O portal respondeu ${r.status}${r.texto ? `: ${r.texto.slice(0, 300)}` : ""}. Tente de novo.`);
           }
-          if ((r.status === 200 || r.status === 201) && r.json?.chaveAcesso) {
-            const xmlNfse = typeof r.json.nfseXmlGZipB64 === "string" ? await gunzipB64(r.json.nfseXmlGZipB64).catch(() => null) : null;
-            return await concluir(String(r.json.chaveAcesso), xmlNfse);
+          return await falhar(`Outro sistema já usou os números da série ${em.serie_dps} nesta clínica. Troque a "Série da DPS" no cadastro da clínica e emita de novo.`);
+
+          async function baixarXml(chave: string) {
+            const c = await chamarPortal(db, cert!, `${portal.sefin}/nfse/${chave}`, { headers: { Accept: "application/json" } }).catch(() => null);
+            return c?.json?.nfseXmlGZipB64 ? await gunzipB64(String(c.json.nfseXmlGZipB64)).catch(() => null) : null;
           }
-          const msgs = mensagensPortal(r.json);
-          if (msgs.length) return await falhar(msgs.map((m) => [m.codigo, m.descricao].filter(Boolean).join(" - ")).join(" | "), msgs);
-          return await falhar(`O portal respondeu ${r.status}${r.texto ? `: ${r.texto.slice(0, 300)}` : ""}. Tente de novo.`);
 
           async function concluir(chave: string, xmlNfse: string | null) {
-            let xml = xmlNfse;
-            if (!xml) {
-              const c = await chamarPortal(db, cert!, `${portal.sefin}/nfse/${chave}`, { headers: { Accept: "application/json" } }).catch(() => null);
-              if (c?.json?.nfseXmlGZipB64) xml = await gunzipB64(String(c.json.nfseXmlGZipB64)).catch(() => null);
-            }
+            const xml = xmlNfse ?? await baixarXml(chave);
             const numeroNfse = xml?.match(/<nNFSe>(\d+)<\/nNFSe>/)?.[1] ?? null;
             await db.from("nfse_notas").update({ status: "emitida", chave_acesso: chave, numero_nfse: numeroNfse, emitida_em: new Date().toISOString(), erros: null }).eq("id", notaId);
             if (xml) await db.from("nfse_documentos").upsert({ nota_id: notaId, empresa_id: nota!.empresa_id, xml_nfse: xml });

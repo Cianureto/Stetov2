@@ -181,6 +181,18 @@ function ibsCbs(em: Emitente) {
     `<valores><trib><gIBSCBS>${tag("CST", em.classificacaoIbsCbs.slice(0, 3))}${tag("cClassTrib", em.classificacaoIbsCbs)}</gIBSCBS></trib></valores></IBSCBS>`;
 }
 
+/**
+ * O número da DPS já tem NFS-e no portal: é esta mesma nota (envio anterior que chegou lá), de outro sistema que usa
+ * a mesma série, ou do Steto mas com outro tomador ou valor (alguém precisa conferir)?
+ */
+export function conferirOcupante(xmlNfse: string, nota: { documento: string; valor: number }): "esta" | "outro" | "divergente" {
+  if (!xmlNfse.includes(`<verAplic>${VER_APLIC}</verAplic>`)) return "outro";
+  const toma = /<toma>([\s\S]*?)<\/toma>/.exec(xmlNfse)?.[1] ?? "";
+  const documento = /<(?:CPF|CNPJ)>(\d+)</.exec(toma)?.[1];
+  const valor = /<vServ>([\d.]+)</.exec(xmlNfse)?.[1];
+  return documento === digitos(nota.documento) && valor !== undefined && dinheiro(Number(valor)) === dinheiro(nota.valor) ? "esta" : "divergente";
+}
+
 /** DPS sem assinatura. Lança erro com as pendências se os dados não servem. */
 export function montarDps(e: EntradaDps): { xml: string; id: string } {
   const pend = validar(e);

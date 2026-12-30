@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { montarDps, validar, type EntradaDps } from "../../supabase/functions/nfse/dps";
+import { conferirOcupante, montarDps, validar, type EntradaDps } from "../../supabase/functions/nfse/dps";
 
 // Dados fictícios.
 const entrada = (emitente: Partial<EntradaDps["emitente"]> = {}): EntradaDps => ({
@@ -9,6 +9,17 @@ const entrada = (emitente: Partial<EntradaDps["emitente"]> = {}): EntradaDps => 
     cnpj: "11222333000181", codigoMunicipio: "2304400", opSimples: 1, codigoTributacaoNacional: "041201", codigoTributacaoMunicipal: "001", codigoNbs: "123012300",
     tributos: { federal: 6.15, estadual: 0, municipal: 3 }, classificacaoIbsCbs: "200029", indicadorOperacao: "030101", ...emitente,
   },
+});
+
+describe("conferirOcupante", () => {
+  const nota = { documento: "529.982.247-25", valor: 100 };
+  const xml = montarDps(entrada()).xml;
+  it("reconhece a própria nota, a de outro sistema e a do Steto com dados diferentes", () => {
+    expect(conferirOcupante(xml, nota)).toBe("esta");
+    expect(conferirOcupante(xml.replace("Steto-NFSe-1.0", "OutroSistema"), nota)).toBe("outro");
+    expect(conferirOcupante(xml, { ...nota, valor: 45 })).toBe("divergente");
+    expect(conferirOcupante(xml, { ...nota, documento: "11144477735" })).toBe("divergente");
+  });
 });
 
 describe("IBS/CBS na DPS", () => {

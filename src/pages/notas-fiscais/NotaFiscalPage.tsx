@@ -214,7 +214,7 @@ function FormularioNota({ nota, onFechar }: { nota?: NotaNfse; onFechar: () => v
           <ul className="mt-1.5 list-disc space-y-0.5 pl-6">
             {nota.erros.map((e, i) => <li key={i}>{[e.codigo, e.descricao, e.complemento].filter(Boolean).join(" — ")}</li>)}
           </ul>
-          <p className="mt-1.5 text-xs opacity-90">Corrija o que for preciso e emita de novo (o número da DPS é o mesmo).</p>
+          <p className="mt-1.5 text-xs opacity-90">Corrija o que for preciso e emita de novo.</p>
         </div>
       ) : null}
 

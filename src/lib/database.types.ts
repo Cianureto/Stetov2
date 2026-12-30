@@ -388,23 +388,32 @@ export type Database = {
       }
       nfse_documentos: {
         Row: {
+          cancelada_em: string | null
+          cancelada_por: string | null
           empresa_id: string
           nota_id: string
           updated_at: string
+          xml_cancelamento: string | null
           xml_dps: string | null
           xml_nfse: string | null
         }
         Insert: {
+          cancelada_em?: string | null
+          cancelada_por?: string | null
           empresa_id: string
           nota_id: string
           updated_at?: string
+          xml_cancelamento?: string | null
           xml_dps?: string | null
           xml_nfse?: string | null
         }
         Update: {
+          cancelada_em?: string | null
+          cancelada_por?: string | null
           empresa_id?: string
           nota_id?: string
           updated_at?: string
+          xml_cancelamento?: string | null
           xml_dps?: string | null
           xml_nfse?: string | null
         }

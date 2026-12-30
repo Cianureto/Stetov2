@@ -299,7 +299,7 @@ export const OPCOES_REGIME_ESPECIAL = [
 ];
 
 /** Confirmação de "Marcar como cancelada" (lista e tela da nota). */
-export const AVISO_CANCELADA = "Use só depois de cancelar a nota no Portal Nacional: aqui muda apenas a situação no Steto. Ela sai do faturamento, e não dá para desfazer.";
+export const AVISO_CANCELADA = "Use só se a nota já foi cancelada direto no Portal Nacional: aqui muda apenas a situação no Steto. Ela sai do faturamento, e não dá para desfazer.";
 
 /** Endereço pelo CEP (ViaCEP). null se o CEP não existir ou o serviço falhar. */
 export async function buscarCep(cep: string): Promise<{ logradouro: string; bairro: string; cidade: string; uf: string; codigoMunicipio: string } | null> {

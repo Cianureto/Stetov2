@@ -2,11 +2,13 @@
 //  - certificado: (admin) recebe o .pfx + senha, confere titular e validade, guarda no Vault;
 //  - testar:      abre conexão com o portal usando o certificado (consulta uma DPS inexistente);
 //  - emitir:      monta, assina e envia as notas "prontas"; grava o resultado (emitida/recusada);
+//  - cancelar:    registra no portal o cancelamento de uma nota emitida (evento e101101) e guarda o comprovante;
 //  - danfse:      baixa o PDF da nota emitida.
 // Quem chama precisa ser usuário ativo da empresa da clínica. Tudo que mexe no certificado ou na situação
 // final da nota acontece só aqui, com a chave de serviço (o banco recusa o resto pelo navegador).
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.119.2";
 import { conferirOcupante, montarDps, type Emitente } from "./dps.ts";
+import { cancelaANota, montarCancelamento, MOTIVOS, TIPO_CANCELAMENTO, type Motivo } from "./cancelamento.ts";
 import { abrirPfx, assinar, certificadoDoCnpj, gunzipB64, gzipB64, type Certificado } from "./assinatura.ts";
 
 const CORS = {
@@ -257,6 +259,57 @@ Deno.serve(async (req) => {
         } catch (e) {
           return await falhar((e as Error).message);
         }
+      }
+    }
+
+    case "cancelar": {
+      const { notaId, motivo, justificativa } = corpo;
+      if (typeof notaId !== "string") return erro(400, "Nota inválida.");
+      if (!MOTIVOS.includes(motivo as Motivo)) return erro(400, "Escolha o motivo do cancelamento.");
+      if (typeof justificativa !== "string" || justificativa.length > 255) return erro(400, "A justificativa deve ter de 15 a 255 caracteres.");
+      const { data: nota } = await admin.from("nfse_notas").select("id, empresa_id, emitente_id, chave_acesso, ambiente, status").eq("id", notaId).maybeSingle();
+      if (!nota || (nota.empresa_id !== perfil.empresa_id && !souSteto)) return erro(404, "Nota não encontrada.");
+      if (nota.status !== "emitida" || !nota.chave_acesso || !nota.ambiente) return erro(409, "Só uma nota emitida pode ser cancelada.");
+      const em = await carregarEmitente(nota.emitente_id);
+      if (!em) return erro(404, "Clínica não encontrada.");
+      const chave = String(nota.chave_acesso);
+      // O ambiente é o da nota: a clínica pode ter mudado de homologação para produção depois.
+      const portal = PORTAL[nota.ambiente as Ambiente];
+      try {
+        const pedido = montarCancelamento({ tpAmb: portal.tpAmb, dhEvento: new Date(Date.now() - 60_000), cnpj: em.cnpj, chave, motivo: motivo as Motivo, justificativa });
+        const cert = await certificadoDe(em);
+        const lerEvento = async (r: RespostaPortal) => {
+          if (r.status !== 200 && r.status !== 201) return null;
+          const xml = typeof r.json?.eventoXmlGZipB64 === "string" ? await gunzipB64(r.json.eventoXmlGZipB64).catch(() => "") : "";
+          return cancelaANota(xml, chave) ? xml : null;
+        };
+        const consultar = async () => {
+          const r = await chamarPortal(admin, cert, `${portal.sefin}/nfse/${chave}/eventos/${TIPO_CANCELAMENTO}/1`, { headers: { Accept: "application/json" } }).catch(() => null);
+          return r && lerEvento(r);
+        };
+
+        // Já cancelada no portal (à mão, ou por um pedido anterior que caiu no meio)? Só falta gravar aqui.
+        let evento = await consultar();
+        if (!evento) {
+          const xml = '<?xml version="1.0" encoding="UTF-8"?>' + assinar(pedido, "infPedReg", cert);
+          const r = await chamarPortal(admin, cert, `${portal.sefin}/nfse/${chave}/eventos`, {
+            method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({ pedidoRegistroEventoXmlGZipB64: await gzipB64(xml) }),
+          }).catch(() => null);
+          // Sem o comprovante na resposta, pergunta ao portal: a nota só vira cancelada com o registro em mãos.
+          evento = (r && await lerEvento(r)) || await consultar();
+          if (!evento) {
+            const msgs = mensagensPortal(r?.json ?? null);
+            if (msgs.length) return erro(422, `O portal não cancelou a nota: ${msgs.map((m) => [m.codigo, m.descricao].filter(Boolean).join(" - ")).join(" | ")}`);
+            return erro(502, `O portal não confirmou o cancelamento${r ? ` (${r.status})` : ""}. Tente de novo em instantes: o Steto confere antes de pedir outra vez.`);
+          }
+        }
+        const { error: e1 } = await admin.from("nfse_documentos").upsert({ nota_id: nota.id, empresa_id: nota.empresa_id, xml_cancelamento: evento, cancelada_em: new Date().toISOString(), cancelada_por: quem.user.id });
+        const { error: e2 } = await admin.from("nfse_notas").update({ status: "cancelada" }).eq("id", nota.id).eq("status", "emitida");
+        if (e1 || e2) return erro(500, "A nota foi cancelada no portal, mas o Steto não conseguiu gravar. Clique em cancelar de novo para atualizar aqui.");
+        return resposta(200, { status: "cancelada" });
+      } catch (e) {
+        return erro(502, (e as Error).message);
       }
     }
 

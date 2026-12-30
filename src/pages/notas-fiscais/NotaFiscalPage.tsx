@@ -4,6 +4,7 @@ import { AlertCircle, Ban, ClipboardPaste, Download, FileCode, RefreshCw } from 
 import { api } from "@/api/client";
 import type { EmitenteNfse, NotaNfse, OpcaoApi, ResultadoEmissaoNfse, ResultadoEmMassa, TomadorNfse } from "@/api/types";
 import { BadgeAmbiente, BadgeSituacaoNota, baixarNota, CampoCep, type FormatoNota } from "@/components/notas-fiscais/comum";
+import { CancelarNota } from "@/components/notas-fiscais/cancelar-nota";
 import { PreviaNota } from "@/components/notas-fiscais/previa-nota";
 import { Button } from "@/components/ui/button";
 import { CampoMascara } from "@/components/ui/campo-mascara";
@@ -364,6 +365,7 @@ function FormularioNota({ nota, onFechar }: { nota?: NotaNfse; onFechar: () => v
 /** Nota já enviada ao portal: só leitura, com o PDF. */
 function NotaEnviada({ nota, onFechar }: { nota: NotaNfse; onFechar: () => void }) {
   const [baixando, setBaixando] = useState<FormatoNota | null>(null);
+  const [cancelando, setCancelando] = useState(false);
   const podeEmitir = usePermissao("notas_fiscais.emitir");
   const { pendente, erro, executar } = useAcao("Não foi possível marcar a nota como cancelada.");
   async function marcarCancelada() {
@@ -403,8 +405,8 @@ function NotaEnviada({ nota, onFechar }: { nota: NotaNfse; onFechar: () => void 
         <>
           <Button type="button" variant="secondary" className="flex-1" onClick={onFechar}>Voltar</Button>
           {nota.status === "emitida" && podeEmitir && (
-            <Button type="button" variant="secondary" className="flex-1" onClick={marcarCancelada} disabled={pendente}>
-              <Ban className="size-4" aria-hidden /> {pendente ? "Marcando..." : "Marcar como cancelada"}
+            <Button type="button" variant="danger" className="flex-1" onClick={() => setCancelando(true)} disabled={pendente}>
+              <Ban className="size-4" aria-hidden /> Cancelar nota
             </Button>
           )}
           {(nota.status === "emitida" || nota.status === "cancelada") && (
@@ -428,6 +430,13 @@ function NotaEnviada({ nota, onFechar }: { nota: NotaNfse; onFechar: () => void 
           {linha("Chave de acesso", nota.chaveAcesso && <span className="font-mono text-xs">{nota.chaveAcesso}</span>)}
           {linha("Número da DPS", nota.numeroDps)}
         </dl>
+        {nota.status === "emitida" && podeEmitir && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-foreground-muted">
+            Já cancelou no Portal Nacional?
+            <Button type="button" variant="secondary" onClick={marcarCancelada} disabled={pendente}>{pendente ? "Marcando..." : "Marcar como cancelada"}</Button>
+          </div>
+        )}
+        {cancelando && <CancelarNota nota={nota} onFechar={() => setCancelando(false)} onCancelada={onFechar} />}
       </SecaoFormulario>
       <SecaoFormulario titulo="Serviço">
         <dl className="divide-y divide-borda">

@@ -423,6 +423,15 @@ rota("POST", "/nfse/notas/emitir", async ({ corpo }): Promise<ResultadoEmissaoNf
   return nfse<ResultadoEmissaoNfse>({ acao: "emitir", notaIds: ids });
 });
 
+/** Cancela a nota na Receita (não tem volta). O portal pode recusar: prazo e regras são de cada prefeitura. */
+rota("POST", "/nfse/notas/:id/cancelar", async ({ params, corpo }) => {
+  const d = validar(z.object({
+    motivo: z.union([z.literal(1), z.literal(2), z.literal(9)], "Escolha o motivo do cancelamento."),
+    justificativa: z.string().trim().min(15, "Escreva a justificativa com pelo menos 15 letras.").max(255, "A justificativa pode ter até 255 letras."),
+  }), corpo);
+  return nfse<{ status: "cancelada" }>({ acao: "cancelar", notaId: params.id, ...d });
+});
+
 /** O que o PDF (DANFSe) precisa: o XML devolvido pelo portal e guardado na emissão. O desenho é feito no navegador. */
 rota("GET", "/nfse/notas/:id/danfse", async ({ params }): Promise<DadosDanfse> => {
   const { data, error } = await supabase.from("nfse_notas")

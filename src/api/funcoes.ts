@@ -13,7 +13,7 @@ export async function gerenciarUsuarios<T>(corpo: Record<string, unknown>): Prom
   return data as T;
 }
 
-/** Chama a Edge Function nfse (certificado, teste de conexão, emissão e PDF da nota). Erros vêm como `{ erro }`. */
+/** Chama a Edge Function nfse (certificado, teste de conexão, emissão e cancelamento da nota). Erros vêm como `{ erro }`. */
 export async function nfse<T>(corpo: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke("nfse", { body: corpo });
   if (error instanceof FunctionsHttpError) {

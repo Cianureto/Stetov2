@@ -81,7 +81,7 @@ export function paraLatin1(s: unknown, quebras = false): string {
 
 /** Escape de texto igual ao da canonicalização C14N (assim o texto já sai canônico). */
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const tag = (n: string, v: string | number) => `<${n}>${esc(String(v))}</${n}>`;
+export const tag = (n: string, v: string | number) => `<${n}>${esc(String(v))}</${n}>`;
 const opt = (n: string, v: string | number | null | undefined) => (v === null || v === undefined || v === "" ? "" : tag(n, v));
 const dinheiro = (v: number) => (Math.round(Number(v) * 100) / 100).toFixed(2);
 

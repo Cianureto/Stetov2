@@ -76,7 +76,7 @@ export function FormTela({ titulo, descricao, rotulo, onFechar, onSubmit, childr
 
         {/* No celular os botões dividem a largura; a partir de `sm` ficam à direita, com largura própria. */}
         <div className="z-20 mt-5 lg:sticky lg:bottom-4">
-          <div className="flex gap-2 rounded-2xl border border-borda bg-areia-card/95 p-3 shadow-[0_10px_30px_-12px_rgba(11,27,54,0.25)] backdrop-blur sm:justify-end sm:[&>*]:min-w-36 sm:[&>*]:flex-none">
+          <div className="flex flex-wrap gap-2 rounded-2xl border border-borda bg-areia-card/95 p-3 shadow-[0_10px_30px_-12px_rgba(11,27,54,0.25)] backdrop-blur sm:justify-end sm:[&>*]:min-w-36 sm:[&>*]:flex-none">
             {footer}
           </div>
         </div>

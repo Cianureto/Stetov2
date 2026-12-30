@@ -1,9 +1,9 @@
 import { useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { Ban, CheckCheck, Download, FileSpreadsheet, Send, Trash2, Undo2 } from "lucide-react";
+import { Ban, CheckCheck, Download, FileCode, FileSpreadsheet, Send, Trash2, Undo2 } from "lucide-react";
 import { api } from "@/api/client";
 import type { ListaNotasNfse, NotaNfse, ResultadoEmMassa, ResultadoEmissaoNfse, ResumoNotasNfse } from "@/api/types";
-import { BadgeSituacaoNota, baixarPdfNota, baixarPdfsZip } from "@/components/notas-fiscais/comum";
+import { BadgeSituacaoNota, baixarNota, baixarNotasZip, type FormatoNota } from "@/components/notas-fiscais/comum";
 import { AcoesEmLinha } from "@/components/tabela/AcoesTabela";
 import { AbasContagem } from "@/components/tabela/AbasContagem";
 import { BarraTabela } from "@/components/tabela/BarraTabela";
@@ -38,8 +38,8 @@ async function emitir(ids: string[]): Promise<ResultadoEmMassa> {
   return r;
 }
 
-/** Uma nota: o PDF. Várias: um .zip com todos. */
-async function baixarVarios(ids: string[], linhas: Map<string, NotaNfse>): Promise<ResultadoEmMassa> {
+/** Uma nota: o arquivo (PDF ou XML). Várias: um .zip com todos. */
+async function baixarVarios(formato: FormatoNota, ids: string[], linhas: Map<string, NotaNfse>): Promise<ResultadoEmMassa> {
   const r: ResultadoEmMassa = { feitos: 0, falhas: [] };
   const notas: NotaNfse[] = [];
   for (const id of ids) {
@@ -51,13 +51,13 @@ async function baixarVarios(ids: string[], linhas: Map<string, NotaNfse>): Promi
   }
   if (notas.length === 1) {
     try {
-      await baixarPdfNota(notas[0]);
+      await baixarNota(notas[0], formato);
       r.feitos++;
     } catch (e) {
       r.falhas.push({ id: notas[0].id, erro: mensagemErro(e, "Não foi possível baixar.") });
     }
   } else if (notas.length) {
-    const z = await baixarPdfsZip(notas);
+    const z = await baixarNotasZip(notas, formato);
     r.feitos += z.feitos;
     r.falhas.push(...z.falhas);
   }
@@ -105,7 +105,11 @@ export default function NotasFiscaisPage() {
     },
     {
       chave: "pdf", rotulo: "Baixar PDF (.zip se forem várias)", Icone: Download, permissao: "notas_fiscais.emitir", aplicavel: (n) => n.status === "emitida" || n.status === "cancelada",
-      executar: (ids) => baixarVarios(ids, linhas), sucesso: (n) => (n === 1 ? "PDF baixado." : `${n} PDFs baixados num .zip.`),
+      executar: (ids) => baixarVarios("pdf", ids, linhas), sucesso: (n) => (n === 1 ? "PDF baixado." : `${n} PDFs baixados num .zip.`),
+    },
+    {
+      chave: "xml", rotulo: "Baixar XML (.zip se forem várias)", Icone: FileCode, permissao: "notas_fiscais.emitir", aplicavel: (n) => n.status === "emitida" || n.status === "cancelada",
+      executar: (ids) => baixarVarios("xml", ids, linhas), sucesso: (n) => (n === 1 ? "XML baixado." : `${n} XMLs baixados num .zip.`),
     },
     {
       chave: "cancelada", rotulo: "Marcar como cancelada", Icone: Ban, perigo: true, permissao: "notas_fiscais.emitir", aplicavel: (n) => n.status === "emitida",

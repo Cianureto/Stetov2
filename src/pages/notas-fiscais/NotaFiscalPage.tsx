@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { AlertCircle, Ban, ClipboardPaste, Download, RefreshCw } from "lucide-react";
+import { AlertCircle, Ban, ClipboardPaste, Download, FileCode, RefreshCw } from "lucide-react";
 import { api } from "@/api/client";
 import type { EmitenteNfse, NotaNfse, OpcaoApi, ResultadoEmissaoNfse, ResultadoEmMassa, TomadorNfse } from "@/api/types";
-import { BadgeAmbiente, BadgeSituacaoNota, baixarPdfNota, CampoCep } from "@/components/notas-fiscais/comum";
+import { BadgeAmbiente, BadgeSituacaoNota, baixarNota, CampoCep, type FormatoNota } from "@/components/notas-fiscais/comum";
 import { PreviaNota } from "@/components/notas-fiscais/previa-nota";
 import { Button } from "@/components/ui/button";
 import { CampoMascara } from "@/components/ui/campo-mascara";
@@ -363,7 +363,7 @@ function FormularioNota({ nota, onFechar }: { nota?: NotaNfse; onFechar: () => v
 
 /** Nota já enviada ao portal: só leitura, com o PDF. */
 function NotaEnviada({ nota, onFechar }: { nota: NotaNfse; onFechar: () => void }) {
-  const [baixando, setBaixando] = useState(false);
+  const [baixando, setBaixando] = useState<FormatoNota | null>(null);
   const podeEmitir = usePermissao("notas_fiscais.emitir");
   const { pendente, erro, executar } = useAcao("Não foi possível marcar a nota como cancelada.");
   async function marcarCancelada() {
@@ -375,14 +375,14 @@ function NotaEnviada({ nota, onFechar }: { nota: NotaNfse; onFechar: () => void 
       onFechar();
     });
   }
-  async function baixar() {
-    setBaixando(true);
+  async function baixar(formato: FormatoNota) {
+    setBaixando(formato);
     try {
-      await baixarPdfNota(nota);
+      await baixarNota(nota, formato);
     } catch (e) {
-      toast.error("Não foi possível baixar o PDF", { description: mensagemErro(e, "Tente de novo em instantes.") });
+      toast.error(`Não foi possível baixar o ${formato.toUpperCase()}`, { description: mensagemErro(e, "Tente de novo em instantes.") });
     } finally {
-      setBaixando(false);
+      setBaixando(null);
     }
   }
   const linha = (rotulo: string, valor: ReactNode) => (
@@ -408,9 +408,14 @@ function NotaEnviada({ nota, onFechar }: { nota: NotaNfse; onFechar: () => void 
             </Button>
           )}
           {(nota.status === "emitida" || nota.status === "cancelada") && (
-            <Button type="button" variant="accent" className="flex-1" onClick={baixar} disabled={baixando}>
-              <Download className="size-4" aria-hidden /> {baixando ? "Baixando..." : "Baixar PDF"}
-            </Button>
+            <>
+              <Button type="button" variant="secondary" className="flex-1" onClick={() => baixar("xml")} disabled={!!baixando}>
+                <FileCode className="size-4" aria-hidden /> {baixando === "xml" ? "Baixando..." : "Baixar XML"}
+              </Button>
+              <Button type="button" variant="accent" className="flex-1" onClick={() => baixar("pdf")} disabled={!!baixando}>
+                <Download className="size-4" aria-hidden /> {baixando === "pdf" ? "Baixando..." : "Baixar PDF"}
+              </Button>
+            </>
           )}
         </>
       }

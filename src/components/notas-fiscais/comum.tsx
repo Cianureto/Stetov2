@@ -28,10 +28,15 @@ export function BadgeAmbiente({ ambiente }: { ambiente: "homologacao" | "produca
   return ambiente === "producao" ? <Badge variant="sucesso">Produção</Badge> : <Badge variant="aviso">Homologação (teste)</Badge>;
 }
 
-type NotaParaPdf = Pick<NotaNfse, "id" | "numeroNfse" | "tomador">;
+export type FormatoNota = "pdf" | "xml";
+type NotaParaBaixar = Pick<NotaNfse, "id" | "numeroNfse" | "tomador">;
 
-/** Monta o PDF (DANFSe) a partir do XML guardado. O gerador e o logotipo só são carregados aqui. */
-async function pdfDaNota(id: string): Promise<Uint8Array<ArrayBuffer>> {
+/**
+ * XML: o arquivo assinado, exatamente como o portal devolveu (mudar qualquer coisa invalida a assinatura).
+ * PDF: o DANFSe montado a partir dele; o gerador e o logotipo só são carregados aqui.
+ */
+async function arquivoDaNota(id: string, formato: FormatoNota): Promise<Uint8Array<ArrayBuffer>> {
+  if (formato === "xml") return new TextEncoder().encode((await api.get<DadosDanfse>(`/nfse/notas/${id}/danfse`)).xml);
   const [dados, { gerarDanfse }, logo] = await Promise.all([
     api.get<DadosDanfse>(`/nfse/notas/${id}/danfse`),
     import("@/lib/danfse-pdf"),
@@ -40,7 +45,7 @@ async function pdfDaNota(id: string): Promise<Uint8Array<ArrayBuffer>> {
   return gerarDanfse(dados, logo);
 }
 
-const nomePdf = (nota: NotaParaPdf) => `NFS-e ${nota.numeroNfse ?? nota.id.slice(0, 8)} - ${nota.tomador.nome}`.replace(/[\\/:*?"<>|]+/g, " ").trim();
+const nomeArquivo = (nota: NotaParaBaixar) => `NFS-e ${nota.numeroNfse ?? nota.id.slice(0, 8)} - ${nota.tomador.nome}`.replace(/[\\/:*?"<>|]+/g, " ").trim();
 
 function baixarArquivo(conteudo: Blob, nome: string) {
   const url = URL.createObjectURL(conteudo);
@@ -51,14 +56,14 @@ function baixarArquivo(conteudo: Blob, nome: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-export async function baixarPdfNota(nota: NotaParaPdf) {
-  baixarArquivo(new Blob([await pdfDaNota(nota.id)], { type: "application/pdf" }), `${nomePdf(nota)}.pdf`);
+export async function baixarNota(nota: NotaParaBaixar, formato: FormatoNota) {
+  baixarArquivo(new Blob([await arquivoDaNota(nota.id, formato)], { type: `application/${formato}` }), `${nomeArquivo(nota)}.${formato}`);
 }
 
 /**
- * Vários PDFs num .zip só (3 baixados por vez). Os que falharem voltam com o erro; o .zip sai com os que deram certo.
+ * Várias notas num .zip só (3 baixados por vez). Os que falharem voltam com o erro; o .zip sai com os que deram certo.
  */
-export async function baixarPdfsZip(notas: NotaParaPdf[], aoAvancar?: (feitos: number) => void): Promise<{ feitos: number; falhas: { id: string; erro: string }[] }> {
+export async function baixarNotasZip(notas: NotaParaBaixar[], formato: FormatoNota, aoAvancar?: (feitos: number) => void): Promise<{ feitos: number; falhas: { id: string; erro: string }[] }> {
   const { zipSync } = await import("fflate");
   const arquivos: Record<string, Uint8Array> = {};
   const falhas: { id: string; erro: string }[] = [];
@@ -66,10 +71,10 @@ export async function baixarPdfsZip(notas: NotaParaPdf[], aoAvancar?: (feitos: n
   for (let i = 0; i < notas.length; i += 3) {
     await Promise.all(notas.slice(i, i + 3).map(async (n) => {
       try {
-        const pdf = await pdfDaNota(n.id);
-        let nome = `${nomePdf(n)}.pdf`;
-        for (let k = 2; arquivos[nome]; k++) nome = `${nomePdf(n)} (${k}).pdf`;
-        arquivos[nome] = pdf;
+        const arquivo = await arquivoDaNota(n.id, formato);
+        let nome = `${nomeArquivo(n)}.${formato}`;
+        for (let k = 2; arquivos[nome]; k++) nome = `${nomeArquivo(n)} (${k}).${formato}`;
+        arquivos[nome] = arquivo;
         feitos++;
       } catch (e) {
         falhas.push({ id: n.id, erro: mensagemErro(e, "Não foi possível baixar.") });
@@ -79,9 +84,9 @@ export async function baixarPdfsZip(notas: NotaParaPdf[], aoAvancar?: (feitos: n
   }
   if (feitos) {
     // PDF já vem comprimido: guarda sem comprimir de novo (mais rápido, mesmo tamanho).
-    const zip = zipSync(arquivos, { level: 0 });
+    const zip = zipSync(arquivos, { level: formato === "pdf" ? 0 : 6 });
     const hoje = new Date().toLocaleDateString("pt-BR").replace(/\//g, "-");
-    baixarArquivo(new Blob([zip], { type: "application/zip" }), `Notas fiscais ${hoje} (${feitos}).zip`);
+    baixarArquivo(new Blob([zip], { type: "application/zip" }), `Notas fiscais ${formato.toUpperCase()} ${hoje} (${feitos}).zip`);
   }
   return { feitos, falhas };
 }

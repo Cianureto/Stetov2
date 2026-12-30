@@ -18,7 +18,7 @@ import { useVoltar } from "@/hooks/useVoltar";
 import { formatarData, lerNumeroBR, percentualParaCampo } from "@/lib/format";
 import { lerComprovanteClinica, tributacaoSugerida } from "@/lib/importacao/comprovante-clinica";
 import { textoDoPdf } from "@/lib/importacao/pdf";
-import { buscarCep, OPCOES_APURACAO, OPCOES_REGIME_ESPECIAL, OPCOES_SIMPLES } from "@/lib/nfse";
+import { buscarCep, OPCOES_APURACAO, OPCOES_IBS_CBS, OPCOES_REGIME_ESPECIAL, OPCOES_SIMPLES, PADRAO_IBS_SAUDE } from "@/lib/nfse";
 import { formatarCep, formatarCnpj, validarCampos } from "@/lib/mascaras";
 import { toast } from "@/lib/toast";
 
@@ -65,6 +65,16 @@ function FormularioEmitente({ emitente: inicial, onFechar }: { emitente?: Emiten
   const campoPct = (v: number | null | undefined) => (v != null ? percentualParaCampo(v) : "");
   const [classificacaoIbsCbs, setClassificacaoIbsCbs] = useState(e?.classificacaoIbsCbs ?? "");
   const [indicadorOperacao, setIndicadorOperacao] = useState(e?.indicadorOperacao ?? "");
+  // "Outro" fica escolhido enquanto a pessoa digita, mesmo que os códigos coincidam com um padrão.
+  const [outroIbsCbs, setOutroIbsCbs] = useState(false);
+  const ehSaude = classificacaoIbsCbs === PADRAO_IBS_SAUDE.classificacao && indicadorOperacao === PADRAO_IBS_SAUDE.indicador;
+  const padraoIbsCbs = outroIbsCbs ? "outro" : ehSaude ? "saude" : classificacaoIbsCbs || indicadorOperacao ? "outro" : opSimples === "1" ? "" : "nenhum";
+  function escolherIbsCbs(v: string) {
+    setOutroIbsCbs(v === "outro");
+    if (v === "outro") return;
+    setClassificacaoIbsCbs(v === "saude" ? PADRAO_IBS_SAUDE.classificacao : "");
+    setIndicadorOperacao(v === "saude" ? PADRAO_IBS_SAUDE.indicador : "");
+  }
   const [tribFederal, setTribFederal] = useState(campoPct(e?.tribFederal));
   const [tribEstadual, setTribEstadual] = useState(campoPct(e?.tribEstadual ?? (e ? null : 0)));
   const [tribMunicipal, setTribMunicipal] = useState(campoPct(e?.tribMunicipal));
@@ -283,19 +293,29 @@ function FormularioEmitente({ emitente: inicial, onFechar }: { emitente?: Emiten
           )}
         </div>
         <div className="space-y-2">
-          <p className="text-sm text-muted-foreground">
-            IBS/CBS: na nota já emitida, copie o número depois da barra em "CST / cClassTrib" e o "Indicador de Operação".{opSimples !== "1" && " Opcional no Simples Nacional até 2027."}
-          </p>
           <div className="grid gap-3 @2xl:grid-cols-3">
             <div>
+              <Label htmlFor="em-ibs">Padrão de IBS/CBS</Label>
+              <Seletor id="em-ibs" rotulo="Padrão de IBS/CBS" obrigatorio valor={padraoIbsCbs} onChange={escolherIbsCbs} opcoes={opSimples === "1" ? OPCOES_IBS_CBS.filter((o) => o.valor !== "nenhum") : OPCOES_IBS_CBS} />
+            </div>
+            {padraoIbsCbs === "outro" && (<>
+            <div>
               <Label htmlFor="em-class">Classificação tributária (cClassTrib)</Label>
-              <Input id="em-class" required={opSimples === "1"} inputMode="numeric" maxLength={6} placeholder="200029" value={classificacaoIbsCbs} onChange={(v) => setClassificacaoIbsCbs(v.target.value)} />
+              <Input id="em-class" required inputMode="numeric" maxLength={6} placeholder="200029" value={classificacaoIbsCbs} onChange={(v) => setClassificacaoIbsCbs(v.target.value)} />
             </div>
             <div>
               <Label htmlFor="em-indop">Indicador da operação</Label>
-              <Input id="em-indop" required={opSimples === "1"} inputMode="numeric" maxLength={6} placeholder="030101" value={indicadorOperacao} onChange={(v) => setIndicadorOperacao(v.target.value)} />
+              <Input id="em-indop" required inputMode="numeric" maxLength={6} placeholder="030101" value={indicadorOperacao} onChange={(v) => setIndicadorOperacao(v.target.value)} />
             </div>
+            </>)}
           </div>
+          <p className="text-sm text-foreground-muted">
+            {padraoIbsCbs === "outro"
+              ? 'Na nota já emitida, copie o número depois da barra em "CST / cClassTrib" e o "Indicador de Operação".'
+              : padraoIbsCbs === "nenhum"
+                ? "A nota sai sem o quadro de IBS/CBS."
+                : `A nota sai com o quadro de IBS/CBS${opSimples === "2" ? "" : ' e, para pessoa física, com "PIS/COFINS/CSLL Não Retidos"'}.`}
+          </p>
         </div>
         {opSimples === "1" && (
           <div className="space-y-2">

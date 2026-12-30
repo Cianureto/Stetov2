@@ -22,11 +22,14 @@ describe("IBS/CBS na DPS", () => {
     expect(validar(entrada(sem)).join()).toContain("IBS/CBS");
     expect(montarDps(entrada({ ...sem, opSimples: 3, regimeApuracaoSn: 1, aliquotaSimples: 6 })).xml).not.toContain("IBSCBS");
   });
-  it("tributos federais: não retidos só fora do Simples e com tomador pessoa física", () => {
+  it("tributos federais: não retidos com tomador pessoa física, fora do Simples ou ME/EPP com IBS/CBS", () => {
     const grupo = "</tribMun><tribFed><piscofins><CST>00</CST><tpRetPisCofins>0</tpRetPisCofins></piscofins></tribFed><totTrib>";
     expect(montarDps(entrada()).xml).toContain(grupo);
     expect(montarDps({ ...entrada(), tomador: { documento: "11222333000181", nome: "Empresa Teste" } }).xml).not.toContain("tribFed");
-    expect(montarDps(entrada({ opSimples: 3, regimeApuracaoSn: 1, aliquotaSimples: 6 })).xml).not.toContain("tribFed");
+    const me = { opSimples: 3 as const, regimeApuracaoSn: 1, aliquotaSimples: 7.26 };
+    expect(montarDps(entrada(me)).xml).toContain(`${grupo}<pTotTribSN>7.26</pTotTribSN>`);
+    expect(montarDps(entrada({ ...me, classificacaoIbsCbs: null, indicadorOperacao: null })).xml).not.toContain("tribFed");
+    expect(montarDps(entrada({ opSimples: 2 })).xml).not.toContain("tribFed");
   });
   it("exige os dois códigos e o NBS", () => {
     expect(validar(entrada({ indicadorOperacao: null }))).toHaveLength(1);

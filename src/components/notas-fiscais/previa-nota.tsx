@@ -41,7 +41,7 @@ export function PreviaNota({ emitente: em, tomador: t, enderecoVai, dataServico,
   valor: number;
   descricao: string;
 }) {
-  const { iss, ibsCbs } = calcularPrevia(em, valor, dataServico);
+  const { iss, federaisNaoRetidos, ibsCbs } = calcularPrevia(em, valor, dataServico, t.documento);
   const v = ibsCbs?.valores;
   const pct = (n: number | null) => (n === null ? null : formatarPercentual(n));
   return (
@@ -78,7 +78,7 @@ export function PreviaNota({ emitente: em, tomador: t, enderecoVai, dataServico,
       <Quadro titulo="Tributação federal (exceto CBS)">
         <Dado rotulo="IRRF">Não retido</Dado>
         <Dado rotulo="Contribuição previdenciária">Não retida</Dado>
-        <Dado rotulo="PIS/COFINS/CSLL" largo>{em.opSimples === 1 && t.documento.length === 11 ? "0 - PIS/COFINS/CSLL Não Retidos" : "Não informado na nota"}</Dado>
+        <Dado rotulo="PIS/COFINS/CSLL" largo>{federaisNaoRetidos ? "0 - PIS/COFINS/CSLL Não Retidos" : "Não informado na nota"}</Dado>
       </Quadro>
       <Quadro titulo="IBS / CBS">
         {ibsCbs ? (
@@ -92,7 +92,7 @@ export function PreviaNota({ emitente: em, tomador: t, enderecoVai, dataServico,
             <Dado rotulo="Total IBS/CBS">{v ? formatarMoeda(v.total) : PORTAL}</Dado>
           </>
         ) : (
-          <Dado rotulo="Situação" largo>{em.opSimples === 1 ? "Falta configurar na clínica: a nota não será enviada" : "Não vai na nota (clínica do Simples)"}</Dado>
+          <Dado rotulo="Situação" largo>{em.opSimples === 1 ? "Falta configurar na clínica: a nota não será enviada" : "Não vai na nota: escolha o padrão de IBS/CBS no cadastro da clínica"}</Dado>
         )}
       </Quadro>
       <Quadro titulo="Tributos aproximados (Lei 12.741)">

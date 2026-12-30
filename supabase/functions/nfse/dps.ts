@@ -9,8 +9,8 @@
 //  - totTrib: ME/EPP usa pTotTribSN; MEI indTotTrib=0; não optante informa pTotTrib (Fed/Est/Mun) (E0710–E0713)
 //  - IBSCBS (leiaute 1.01, NT 004/007): exige NBS (E0322); CST = 3 primeiros dígitos do cClassTrib; optante do
 //    Simples só é obrigado em 2027. indFinal (uso pessoal, art. 57 da LC 214) é opcional e não vai.
-//  - tribFed: não optante com tomador pessoa física declara "0 - PIS/COFINS/CSLL Não Retidos" (CST 00, sem valores, como
-//    no site do Emissor Nacional). MEI não pode (E0676). Tomador CNPJ pode reter: o grupo não vai.
+//  - tribFed: com tomador pessoa física, não optante e ME/EPP que informa IBS/CBS declaram "0 - PIS/COFINS/CSLL Não
+//    Retidos" (CST 00, sem valores, como no site do Emissor Nacional). MEI não pode (E0676). Tomador CNPJ pode reter: o grupo não vai.
 //  - dCompet ≤ dhEmi (E0015); texto só Latin-1 (TSString)
 
 export const NS_NFSE = "http://www.sped.fazenda.gov.br/nfse";
@@ -169,7 +169,8 @@ function totTrib(em: Emitente) {
 
 /** Tributos federais: pessoa física não retém PIS/COFINS/CSLL. */
 function tribFed(em: Emitente, docTomador: string) {
-  if (em.opSimples !== 1 || docTomador.length !== 11) return "";
+  const declara = em.opSimples === 1 || (em.opSimples === 3 && !!em.classificacaoIbsCbs);
+  if (!declara || docTomador.length !== 11) return "";
   return `<tribFed><piscofins>${tag("CST", "00")}${tag("tpRetPisCofins", 0)}</piscofins></tribFed>`;
 }
 

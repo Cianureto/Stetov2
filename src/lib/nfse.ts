@@ -276,6 +276,13 @@ export const OPCOES_SIMPLES = [
   { valor: "2", rotulo: "Simples Nacional — MEI" },
   { valor: "1", rotulo: "Não optante (Lucro Presumido/Real)" },
 ];
+/** Padrões de IBS/CBS conferidos em notas emitidas no site do Emissor Nacional. */
+export const PADRAO_IBS_SAUDE = { classificacao: "200029", indicador: "030101" };
+export const OPCOES_IBS_CBS = [
+  { valor: "nenhum", rotulo: "Não informar na nota", descricao: "Só para o Simples Nacional" },
+  { valor: "saude", rotulo: "Saúde e odontologia", descricao: "Redução de 60% (200029 / 030101)" },
+  { valor: "outro", rotulo: "Outro (digitar os códigos)" },
+];
 export const OPCOES_APURACAO = [
   { valor: "1", rotulo: "Federais e ISS pelo Simples Nacional" },
   { valor: "2", rotulo: "Federais pelo Simples; ISS fora do Simples" },

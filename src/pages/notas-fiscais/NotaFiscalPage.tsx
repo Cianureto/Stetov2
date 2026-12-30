@@ -407,7 +407,7 @@ function NotaEnviada({ nota, onFechar }: { nota: NotaNfse; onFechar: () => void 
               <Ban className="size-4" aria-hidden /> {pendente ? "Marcando..." : "Marcar como cancelada"}
             </Button>
           )}
-          {nota.status === "emitida" && (
+          {(nota.status === "emitida" || nota.status === "cancelada") && (
             <Button type="button" variant="accent" className="flex-1" onClick={baixar} disabled={baixando}>
               <Download className="size-4" aria-hidden /> {baixando ? "Baixando..." : "Baixar PDF"}
             </Button>

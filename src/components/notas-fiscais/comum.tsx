@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { api } from "@/api/client";
 import type { NotaNfse } from "@/api/types";
+import logoNfse from "@/assets/nfse/logo-nfse.png";
 import { Badge } from "@/components/ui/badge";
 import { CampoMascara } from "@/components/ui/campo-mascara";
 import { Label } from "@/components/ui/label";
 import { buscarCep, SITUACOES_NOTA } from "@/lib/nfse";
 import { somenteDigitos } from "@/lib/mascaras";
 import { mensagemErro } from "@/lib/erros";
+import type { DadosDanfse } from "@/lib/danfse-campos";
 
 const COR: Record<NotaNfse["status"], "neutral" | "marca" | "info" | "sucesso" | "perigo" | "outline"> = {
   rascunho: "neutral",
@@ -26,12 +28,16 @@ export function BadgeAmbiente({ ambiente }: { ambiente: "homologacao" | "produca
   return ambiente === "producao" ? <Badge variant="sucesso">Produção</Badge> : <Badge variant="aviso">Homologação (teste)</Badge>;
 }
 
-/** Baixa o PDF (DANFSe) da nota emitida, gerado pelo Portal Nacional. */
 type NotaParaPdf = Pick<NotaNfse, "id" | "numeroNfse" | "tomador">;
 
+/** Monta o PDF (DANFSe) a partir do XML guardado. O gerador e o logotipo só são carregados aqui. */
 async function pdfDaNota(id: string): Promise<Uint8Array<ArrayBuffer>> {
-  const { pdfBase64 } = await api.get<{ pdfBase64: string }>(`/nfse/notas/${id}/pdf`);
-  return Uint8Array.from(atob(pdfBase64), (c) => c.charCodeAt(0));
+  const [dados, { gerarDanfse }, logo] = await Promise.all([
+    api.get<DadosDanfse>(`/nfse/notas/${id}/danfse`),
+    import("@/lib/danfse-pdf"),
+    fetch(logoNfse).then((r) => r.arrayBuffer()),
+  ]);
+  return gerarDanfse(dados, logo);
 }
 
 const nomePdf = (nota: NotaParaPdf) => `NFS-e ${nota.numeroNfse ?? nota.id.slice(0, 8)} - ${nota.tomador.nome}`.replace(/[\\/:*?"<>|]+/g, " ").trim();

@@ -104,7 +104,7 @@ export default function NotasFiscaisPage() {
       executar: emMassa("/nfse/notas/em-massa", "rascunho"), sucesso: (n) => `${plural(n, "nota voltou", "notas voltaram")} a rascunho.`,
     },
     {
-      chave: "pdf", rotulo: "Baixar PDF (.zip se forem várias)", Icone: Download, permissao: "notas_fiscais.emitir", aplicavel: (n) => n.status === "emitida",
+      chave: "pdf", rotulo: "Baixar PDF (.zip se forem várias)", Icone: Download, permissao: "notas_fiscais.emitir", aplicavel: (n) => n.status === "emitida" || n.status === "cancelada",
       executar: (ids) => baixarVarios(ids, linhas), sucesso: (n) => (n === 1 ? "PDF baixado." : `${n} PDFs baixados num .zip.`),
     },
     {

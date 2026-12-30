@@ -1,5 +1,5 @@
-// Notas fiscais (NFS-e Nacional): clínicas emitentes, tomadores e notas. A emissão, o certificado e o PDF
-// passam pela Edge Function `nfse` (precisa do certificado A1, que nunca chega ao navegador).
+// Notas fiscais (NFS-e Nacional): clínicas emitentes, tomadores e notas. A emissão e o certificado
+// passam pela Edge Function `nfse` (precisa do certificado A1, que nunca chega ao navegador); o PDF é desenhado no app.
 import { z } from "zod";
 import { erroHttp, rota } from "@/api/client";
 import { contar } from "@/api/contagem";
@@ -8,6 +8,7 @@ import { lerConsulta, listarNoBanco, type Campos } from "@/api/listagem";
 import { supabase } from "@/api/supabase";
 import type { EmitenteNfse, ErroPortalNfse, FaturamentoNfse, ListaNotasNfse, NotaNfse, OpcaoApi, ResultadoEmissaoNfse, ResumoNotasNfse, TomadorNfse } from "@/api/types";
 import { executarEmMassa, validar } from "@/api/validacao";
+import type { DadosDanfse } from "@/lib/danfse-campos";
 import type { Tables } from "@/lib/database.types";
 import { formatarDocumento } from "@/lib/format";
 import { cnpjValido, cpfValido, somenteDigitos } from "@/lib/mascaras";
@@ -417,4 +418,14 @@ rota("POST", "/nfse/notas/emitir", async ({ corpo }): Promise<ResultadoEmissaoNf
   return nfse<ResultadoEmissaoNfse>({ acao: "emitir", notaIds: ids });
 });
 
-rota("GET", "/nfse/notas/:id/pdf", ({ params }) => nfse<{ pdfBase64: string }>({ acao: "danfse", notaId: params.id }));
+/** O que o PDF (DANFSe) precisa: o XML devolvido pelo portal e guardado na emissão. O desenho é feito no navegador. */
+rota("GET", "/nfse/notas/:id/danfse", async ({ params }): Promise<DadosDanfse> => {
+  const { data, error } = await supabase.from("nfse_notas")
+    .select("status, tomador_codigo_municipio, tomador_municipio, documentos:nfse_documentos(xml_nfse)").eq("id", params.id).maybeSingle();
+  if (error) throw traduzirErroNota(error);
+  if (!data) throw erroHttp(404, "Nota não encontrada.");
+  const doc = data.documentos as unknown as { xml_nfse: string | null } | { xml_nfse: string | null }[] | null;
+  const xml = (Array.isArray(doc) ? doc[0] : doc)?.xml_nfse;
+  if (!xml) throw erroHttp(404, "O arquivo desta nota não está guardado no Steto. Baixe o PDF no Portal Nacional.");
+  return { xml, cancelada: data.status === "cancelada", tomador: { codigoMunicipio: data.tomador_codigo_municipio, municipio: data.tomador_municipio } };
+});

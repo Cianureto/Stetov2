@@ -273,15 +273,20 @@ rota("GET", "/nfse/notas", async ({ query }): Promise<ListaNotasNfse> => {
   return { notas: itens.map(notaParaResposta), meta };
 });
 
-rota("GET", "/nfse/notas/resumo", async (): Promise<ResumoNotasNfse> => {
-  const status = (s: string) => (q: any) => q.eq("status", s);
+/** Totais do cabeçalho e das abas; com `?emitente=`, só os daquela clínica. */
+rota("GET", "/nfse/notas/resumo", async ({ query }): Promise<ResumoNotasNfse> => {
+  const emitente = validar(z.uuid().optional(), query.get("emitente") ?? undefined, "Clínica inválida.");
+  const daClinica = (q: any) => (emitente ? q.eq("emitente_id", emitente) : q);
+  const status = (s: string) => (q: any) => daClinica(q).eq("status", s);
   const inicioMes = new Date();
   inicioMes.setDate(1);
   const mes = inicioMes.toISOString().slice(0, 7);
+  let emitidasNoMes = supabase.from("nfse_notas").select("valor").eq("status", "emitida").gte("emitida_em", `${mes}-01T03:00:00Z`);
+  if (emitente) emitidasNoMes = emitidasNoMes.eq("emitente_id", emitente);
   const [total, rascunho, pronta, enviando, emitida, recusada, emitidasMes] = await Promise.all([
-    contar("nfse_notas"), contar("nfse_notas", status("rascunho")), contar("nfse_notas", status("pronta")), contar("nfse_notas", status("enviando")),
+    contar("nfse_notas", daClinica), contar("nfse_notas", status("rascunho")), contar("nfse_notas", status("pronta")), contar("nfse_notas", status("enviando")),
     contar("nfse_notas", status("emitida")), contar("nfse_notas", status("recusada")),
-    supabase.from("nfse_notas").select("valor").eq("status", "emitida").gte("emitida_em", `${mes}-01T03:00:00Z`).limit(5000),
+    emitidasNoMes.limit(5000),
   ]);
   if (emitidasMes.error) throw emitidasMes.error;
   const valorEmitidoMes = emitidasMes.data.reduce((s, n) => s + Number(n.valor), 0);

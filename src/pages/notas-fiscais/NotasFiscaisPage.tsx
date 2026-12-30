@@ -2,13 +2,14 @@ import { useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { Ban, CheckCheck, Download, FileCode, FileSpreadsheet, Send, Trash2, Undo2 } from "lucide-react";
 import { api } from "@/api/client";
-import type { ListaNotasNfse, NotaNfse, ResultadoEmMassa, ResultadoEmissaoNfse, ResumoNotasNfse } from "@/api/types";
+import type { ListaNotasNfse, NotaNfse, OpcaoApi, ResultadoEmMassa, ResultadoEmissaoNfse, ResumoNotasNfse } from "@/api/types";
 import { BadgeSituacaoNota, baixarNota, baixarNotasZip, type FormatoNota } from "@/components/notas-fiscais/comum";
 import { AcoesEmLinha } from "@/components/tabela/AcoesTabela";
 import { AbasContagem } from "@/components/tabela/AbasContagem";
 import { BarraTabela } from "@/components/tabela/BarraTabela";
 import { TabelaDados } from "@/components/tabela/TabelaDados";
 import { CabecalhoHero, ChipIconeAcao, classeAcaoHero } from "@/components/ui/cabecalho-hero";
+import { Seletor } from "@/components/ui/seletor";
 import { useAcoesTabela } from "@/hooks/useAcoesTabela";
 import { useDadosApi } from "@/hooks/useDadosApi";
 import { useParametroUrl } from "@/hooks/useParametroUrl";
@@ -70,9 +71,12 @@ type Aba = (typeof ABAS)[number];
 /** /notas-fiscais — notas de todas as clínicas: rascunhos, prontas, emitidas e recusadas. */
 export default function NotasFiscaisPage() {
   const [aba, setAba] = useParametroUrl<Aba>("aba", "todas", ABAS);
-  const caminho = aba === "todas" ? "/nfse/notas" : `/nfse/notas?recorte=${aba}`;
+  const [clinica, setClinica] = useParametroUrl<string>("clinica", "");
+  const clinicas = useDadosApi<OpcaoApi[]>("/nfse/emitentes/opcoes");
+  const recorte = [aba !== "todas" && `recorte=${aba}`, clinica && `emitente=${clinica}`].filter(Boolean).join("&");
+  const caminho = `/nfse/notas${recorte && `?${recorte}`}`;
   const tabela = useTabelaServidor<NotaNfse, ListaNotasNfse>(caminho, "notas", { ordemPadrao: "-criadoEm", naUrl: "", mensagemFalha: "Não foi possível carregar as notas." });
-  const resumo = useDadosApi<ResumoNotasNfse>("/nfse/notas/resumo");
+  const resumo = useDadosApi<ResumoNotasNfse>(`/nfse/notas/resumo${clinica && `?emitente=${clinica}`}`);
   const { recarregar } = tabela;
   const navigate = useNavigate();
   const podeConfigurar = usePermissao("notas_fiscais.configurar");
@@ -123,6 +127,11 @@ export default function NotasFiscaisPage() {
     },
   ], [linhas]);
   const controle = useAcoesTabela({ acoes, chave, nome, aoConcluir });
+  /** Trocar de clínica desmarca as notas: senão, as de outra clínica seguiriam marcadas sem aparecer na lista. */
+  function trocarClinica(id: string) {
+    controle.limpar();
+    setClinica(id);
+  }
 
   const colunas = useMemo<Coluna<NotaNfse>[]>(
     () => [
@@ -195,7 +204,9 @@ export default function NotasFiscaisPage() {
         { id: "recusada", label: "Recusadas", total: r?.recusada },
       ]} />
       <div className="card overflow-hidden">
-        <BarraTabela tabela={tabela} colunas={colunas} placeholder="Pesquisar paciente, CPF ou número da nota…" className="border-b border-borda p-4" />
+        <BarraTabela tabela={tabela} colunas={colunas} placeholder="Pesquisar paciente, CPF ou número da nota…" className="border-b border-borda p-4">
+          <Seletor className="sm:w-80" rotulo="Clínica" valor={clinica} onChange={trocarClinica} opcoes={clinicas.dados ?? []} opcaoVazia="Todas as clínicas" />
+        </BarraTabela>
         <TabelaDados
           tabela={tabela}
           colunas={colunas}
